@@ -1,29 +1,63 @@
-# EXEPERT AI
+<p align="center">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: human and agent interfaces, open-sourced. A particle brain with live cortical readouts.">
+</p>
 
-EXEPERT AI is an independent AI research lab working on human-computer
-interaction: helping people and agents work together, and understand each
-other.
+<p align="center">
+  <a href="https://www.exepert.com/"><img alt="Website: exepert.com" src="https://img.shields.io/badge/WEBSITE-exepert.com-c8f000?style=for-the-badge&labelColor=0b0c10"></a>
+  <a href="https://app.exepert.com/"><img alt="AI Lab: app.exepert.com" src="https://img.shields.io/badge/AI%20LAB-app.exepert.com-c8f000?style=for-the-badge&labelColor=0b0c10"></a>
+  <a href="https://x.com/exepert_ai"><img alt="X: @exepert_ai" src="https://img.shields.io/badge/X-@exepert__ai-2de2e6?style=for-the-badge&labelColor=0b0c10"></a>
+  <a href="https://www.linkedin.com/company/exepert/"><img alt="LinkedIn: EXEPERT" src="https://img.shields.io/badge/LINKEDIN-EXEPERT-2de2e6?style=for-the-badge&labelColor=0b0c10"></a>
+</p>
 
-We build [EXEPERT](https://www.exepert.com/), and we open-source the parts other
+EXEPERT AI is an independent research lab working on human-computer interaction:
+helping people and agents work together, and understand each other. We build
+[EXEPERT](https://www.exepert.com/), and we open-source the parts other
 developers can use too.
 
-## Projects
+### `// projects`
 
-| Project | What it is | Status |
-|---|---|---|
-| [exepert-lanes](https://github.com/exepert-ai/exepert-lanes) | See what your coding agents are doing, live: one event stream from Claude Code, Codex and ILMUcode sessions. Rust library and CLI: `cargo install exepert-lanes` | [0.1 on crates.io](https://crates.io/crates/exepert-lanes) |
-| [exepert-runner](https://github.com/exepert-ai/exepert-runner) | A Gymnasium adapter for EXEPERT's deterministic research environments. Python, with the Node runner bundled: `pip install --pre exepert-runner` | [0.4 alpha on PyPI](https://pypi.org/project/exepert-runner/) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://github.com/exepert-ai/exepert-lanes"><img src="https://raw.githubusercontent.com/exepert-ai/exepert-lanes/main/docs/media/top.svg" width="100%" alt="exepert-lanes top: a live dashboard of coding-agent sessions"></a>
+      <h3><a href="https://github.com/exepert-ai/exepert-lanes">exepert-lanes</a></h3>
+      <p>See what your coding agents are doing, live. One read-only event stream from Claude Code, Codex and ILMUcode sessions, a terminal dashboard and usage stats. Rust.</p>
+      <p><code>cargo install exepert-lanes</code></p>
+      <a href="https://crates.io/crates/exepert-lanes"><img alt="crates.io" src="https://img.shields.io/crates/v/exepert-lanes?style=flat-square&labelColor=0b0c10&color=c8f000"></a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://github.com/exepert-ai/exepert-runner"><img src="https://raw.githubusercontent.com/exepert-ai/exepert-runner/main/docs/media/runner.gif" width="100%" alt="exepert-runner: a scripted policy playing the Runner environment"></a>
+      <h3><a href="https://github.com/exepert-ai/exepert-runner">exepert-runner</a></h3>
+      <p>A deterministic Gymnasium environment for RL research: same seed, same actions, same state digests on every machine. Python, with the Node runner bundled.</p>
+      <p><code>pip install exepert-runner</code></p>
+      <a href="https://pypi.org/project/exepert-runner/"><img alt="PyPI" src="https://img.shields.io/pypi/v/exepert-runner?style=flat-square&labelColor=0b0c10&color=c8f000"></a>
+    </td>
+  </tr>
+</table>
 
-## Contributing
+### `// the lab`
 
-Issues and pull requests are welcome in every repo. Read the
-[contributing guide](https://github.com/exepert-ai/.github/blob/main/CONTRIBUTING.md)
-and sign off your commits (`git commit -s`).
+The tools above come out of EXEPERT: a browser workspace where you chat with
+several models side by side, inspect timing and traces, and watch a simulated
+brain respond to what you say.
 
-## Elsewhere
+<p align="center">
+  <a href="https://www.exepert.com/"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/lab-home.png" width="100%" alt="exepert.com: EXEcute, EXEplore, EXEperience, beside a particle human figure"></a>
+</p>
+<p align="center">
+  <a href="https://app.exepert.com/"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/lab-ai.png" width="100%" alt="The EXEPERT AI Lab with sample data: chat, a particle brain and live telemetry"></a>
+</p>
 
-- Website: [exepert.com](https://www.exepert.com/)
-- App: [app.exepert.com](https://app.exepert.com/)
-- X: [@exepert_ai](https://x.com/exepert_ai)
-- LinkedIn: [EXEPERT](https://www.linkedin.com/company/exepert/)
-- Email: hello@exepert.com
+### `// crew`
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/crew.svg" width="100%" alt="Four original pixel characters: RUNNER, WATCHER, SYNTH and DECK">
+</p>
+
+### `// jack in`
+
+- Pick a [good first issue](https://github.com/search?q=org%3Aexepert-ai+label%3A%22good+first+issue%22+state%3Aopen&type=issues): new agent adapters, baselines, notebooks.
+- Read the [contributing guide](https://github.com/exepert-ai/.github/blob/main/CONTRIBUTING.md) and sign off your commits (`git commit -s`).
+- Found a security problem? Report it privately, as [SECURITY.md](https://github.com/exepert-ai/.github/blob/main/SECURITY.md) explains, never in a public issue.
+
+<p align="center"><sub><code>EXEPERT.EXE // MIT-LICENSED // HELLO@EXEPERT.COM</code></sub></p>

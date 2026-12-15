@@ -1,6 +1,7 @@
 """Builds the org profile's pictures in this folder.
 
     python make_art.py <landing-page capture.png>
+    python make_art.py banners <exepert-lanes docs/media> <exepert-runner docs/media>
 
 The capture is a 1440x1500 screenshot of https://www.exepert.com/ taken
 logged out (headless Edge, SwiftShader WebGL). From it this script cuts the
@@ -384,6 +385,12 @@ def framed(shot: Image.Image, label: str, width: int) -> Image.Image:
 
 
 def main() -> None:
+    if sys.argv[1] == "banners":
+        lanes_dir, runner_dir = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+        (lanes_dir / "banner.svg").write_text(lanes_banner(), encoding="utf-8")
+        (runner_dir / "banner.svg").write_text(runner_banner(), encoding="utf-8")
+        print(f"wrote {lanes_dir / 'banner.svg'} and {runner_dir / 'banner.svg'}")
+        return
     capture = Image.open(sys.argv[1]).convert("RGB")
     (HERE / "banner.svg").write_text(banner_svg(brain_cutout(capture)), encoding="utf-8")
     (HERE / "crew.svg").write_text(crew_svg(), encoding="utf-8")
@@ -392,6 +399,146 @@ def main() -> None:
     demo = capture.crop((378, 395, 1303, 1148))
     framed(demo, "EXEPERT AI LAB  ·  SAMPLE DATA", 1200).save(HERE / "lab-ai.png", optimize=True)
     print("wrote banner.svg, crew.svg, lab-home.png, lab-ai.png")
+
+
+# ---------------------------------------------------------------------------
+# Repository banners: the same frame, a scene of their own
+
+
+def repo_banner(name: str, kicker: str, tagline: str, prompt: str, scene: str, styles: str) -> str:
+    w, h = 1280, 320
+    horizon = 250
+    vx = 960
+    grid = []
+    for i in range(-16, 17):
+        grid.append(f'<line x1="{vx + i * 5}" y1="{horizon}" x2="{vx + i * 110}" y2="{h}"/>')
+    y, step = horizon + 4, 4.0
+    while y < h:
+        grid.append(f'<line x1="0" y1="{y:.1f}" x2="{w}" y2="{y:.1f}"/>')
+        step *= 1.35
+        y += step
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{name}: {tagline}">
+<defs>
+  <radialGradient id="glow" cx="76%" cy="45%" r="50%"><stop offset="0" stop-color="#16220a" stop-opacity="0.9"/><stop offset="1" stop-color="{BG}" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sweep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{LIME}" stop-opacity="0"/><stop offset="0.5" stop-color="{LIME}" stop-opacity="0.06"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></linearGradient>
+  <pattern id="scan" width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#000" opacity="0.35"/></pattern>
+  <clipPath id="frame"><rect width="{w}" height="{h}" rx="14"/></clipPath>
+</defs>
+<style>
+  .t{{font-family:{SANS};font-weight:800;letter-spacing:-1px}}
+  .m{{font-family:{MONO}}}
+  .s{{font-size:12px;fill:{DIM};letter-spacing:2px}}
+  .g line{{stroke:{LIME};stroke-opacity:.12;stroke-width:1}}
+  rect.px{{shape-rendering:crispEdges}}
+  .ghost{{opacity:.55;animation:glitch 7s steps(1,end) infinite}}
+  .ghost.c{{animation-delay:-.15s}}
+  @keyframes glitch{{0%,90%,100%{{transform:translate(0,0)}}91%{{transform:translate(3px,-1px)}}93%{{transform:translate(-2px,1px)}}95%{{transform:translate(1px,0)}}}}
+  .sweep{{animation:sweep 6s linear infinite}}
+  @keyframes sweep{{0%{{transform:translateY(-140px)}}100%{{transform:translateY({h + 40}px)}}}}
+  .cursor{{animation:blink 1.1s steps(1,end) infinite}}
+  @keyframes blink{{0%,60%{{opacity:1}}61%,100%{{opacity:.15}}}}
+  .glowpx{{animation:glowpx 2.4s ease-in-out infinite}}
+  @keyframes glowpx{{0%,100%{{opacity:1}}50%{{opacity:.55}}}}
+  {styles}
+</style>
+<g clip-path="url(#frame)">
+  <rect width="{w}" height="{h}" fill="{BG}"/>
+  <rect width="{w}" height="{h}" fill="url(#glow)"/>
+  <g class="g">{''.join(grid)}</g>
+  <line x1="0" y1="{horizon}" x2="{w}" y2="{horizon}" stroke="{LIME}" stroke-opacity=".35"/>
+  {scene}
+  <text x="64" y="78" class="m" font-size="14" fill="{LIME}" letter-spacing="3">{kicker}</text>
+  <g>
+    <text x="62" y="152" class="t ghost" font-size="72" fill="{MAGENTA}">{name}</text>
+    <text x="62" y="152" class="t ghost c" font-size="72" fill="{CYAN}">{name}</text>
+    <text x="62" y="152" class="t" font-size="72" fill="#eef2f6">{name}</text>
+  </g>
+  <text x="64" y="194" font-family="{SANS}" font-size="21" fill="{TEXT}">{tagline}</text>
+  <text x="64" y="282" class="m" font-size="15" fill="{DIM}">$ <tspan fill="{TEXT}">{prompt}</tspan><tspan class="cursor" fill="{LIME}"> ▌</tspan></text>
+  <rect class="sweep" width="{w}" height="120" fill="url(#sweep)"/>
+  <rect width="{w}" height="{h}" fill="url(#scan)"/>
+</g>
+<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="14" fill="none" stroke="{LIME}" stroke-opacity=".35"/>
+</svg>
+"""
+
+
+def sprite_group(grid: str, scale: int, x: float, y: float, cls: str = "") -> str:
+    solid, glow = sprite_rects(grid, scale)
+    solid = solid.replace("<rect ", '<rect class="px" ')
+    glow = glow.replace("<rect ", '<rect class="px" ')
+    return f'<g transform="translate({x},{y})"><g class="{cls}">{solid}<g class="glowpx">{glow}</g></g></g>'
+
+
+def lanes_banner() -> str:
+    lanes = [
+        ("claude-code", "editing", "#d97757", 3.2, 0.0),
+        ("codex", "running", "#10a37f", 4.1, -1.3),
+        ("ilmucode", "thinking", "#4f8cf7", 5.0, -2.2),
+    ]
+    x0, x1 = 860, 1236
+    parts = [sprite_group(WATCHER, 6, 744, 88)]
+    for index, (agent, state, colour, seconds, delay) in enumerate(lanes):
+        y = 92 + index * 46
+        parts.append(f'<text x="{x0}" y="{y - 8}" class="m" font-size="12" fill="{colour}">{agent}<tspan fill="{DIM}"> \u00b7 {state}</tspan></text>')
+        parts.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{colour}" stroke-opacity=".45" stroke-width="2"/>')
+        for k in range(3):
+            parts.append(
+                f'<rect class="pk" x="{x0}" y="{y - 3}" width="14" height="6" rx="1" fill="{colour}" '
+                f'style="animation-duration:{seconds}s;animation-delay:{delay - k * seconds / 3:.2f}s"/>'
+            )
+    y = 92 + 3 * 46
+    parts.append(f'<text x="{x0}" y="{y - 8}" class="m" font-size="12" fill="#d97757">claude-code<tspan fill="{DIM}"> \u00b7 </tspan><tspan fill="#f5b731" class="cursor">\u25c6 needs you</tspan></text>')
+    parts.append(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="#f5b731" stroke-opacity=".45" stroke-width="2" stroke-dasharray="6 6"/>')
+    parts.append(f'<g fill="none" stroke="{LIME}" stroke-opacity=".6" stroke-width="1.5"><path d="M{x0 - 12} 52h-14v14M{x1 + 12} 52h14v14M{x0 - 12} {y + 18}h-14v-14M{x1 + 12} {y + 18}h14v-14"/></g>')
+    parts.append(f'<text x="{x0 - 26}" y="42" class="m s">// LIVE LANES</text>')
+    styles = (
+        ".pk{animation-name:lane;animation-timing-function:linear;animation-iteration-count:infinite}"
+        f"@keyframes lane{{0%{{transform:translateX(0);opacity:0}}8%{{opacity:1}}92%{{opacity:1}}100%{{transform:translateX({x1 - x0 - 14}px);opacity:0}}}}"
+    )
+    return repo_banner(
+        "exepert-lanes",
+        "EXEPERT.EXE // AGENT TELEMETRY",
+        "See what your coding agents are doing, live.",
+        "exepert-lanes top",
+        "".join(parts),
+        styles,
+    )
+
+
+def runner_banner() -> str:
+    ground = 246
+    x0, x1 = 700, 1250
+    parts = []
+    # Ground ticks that scroll left.
+    ticks = "".join(f'<rect x="{x}" y="{ground + 10}" width="14" height="2" fill="{FAINT}"/>' for x in range(x0, x1 + 60, 40))
+    parts.append(f'<line x1="{x0}" y1="{ground}" x2="{x1}" y2="{ground}" stroke="{LIME}" stroke-width="2"/>')
+    parts.append(f'<g class="ticks">{ticks}</g>')
+    # Obstacles and pickups, in the game's own colours.
+    parts.append(f'<rect class="obstacle" x="{x1}" y="{ground - 44}" width="30" height="44" fill="#ff9e4a"/>')
+    parts.append(f'<rect class="pickup" x="{x1}" y="{ground - 118}" width="14" height="14" fill="{LIME}"/>')
+    # The runner, jumping as the obstacle reaches it.
+    parts.append(f'<g class="jump">{sprite_group(RUNNER, 5, 780, ground - 24 * 5 + 6)}</g>')
+    parts.append(f'<text x="{x1 - 6}" y="44" class="m s" text-anchor="end">SCORE 0038 \u00b7 TICK 0115</text>')
+    parts.append(f'<text x="{x1 - 6}" y="64" class="m" font-size="12" fill="{LIME}" text-anchor="end">DIGEST fnv1a64:d49ffa2c</text>')
+    parts.append(f'<text x="{x0 + 4}" y="44" class="m s">// SEED 42</text>')
+    travel = x1 - 790 + 40
+    styles = (
+        f".obstacle{{animation:obstacle 3.2s linear infinite}}@keyframes obstacle{{0%{{transform:translateX(0)}}100%{{transform:translateX(-{travel + 120}px)}}}}"
+        f".pickup{{animation:obstacle 4.8s linear infinite;animation-delay:-1.4s}}"
+        ".ticks{animation:ticks .8s linear infinite}@keyframes ticks{0%{transform:translateX(0)}100%{transform:translateX(-40px)}}"
+        ".jump{animation:jump 3.2s infinite}"
+        "@keyframes jump{0%,62%{transform:translateY(0);animation-timing-function:ease-out}"
+        "74%{transform:translateY(-78px);animation-timing-function:ease-in}86%,100%{transform:translateY(0)}}"
+    )
+    return repo_banner(
+        "exepert-runner",
+        "EXEPERT.EXE // DETERMINISTIC RL",
+        "Same seed, same actions, same state digests.",
+        "pip install exepert-runner",
+        "".join(parts),
+        styles,
+    )
 
 
 if __name__ == "__main__":

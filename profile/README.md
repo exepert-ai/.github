@@ -10,9 +10,8 @@
 </p>
 
 EXEPERT AI is an independent research lab working on human-computer interaction:
-helping people and agents work together, and understand each other. We build
-[EXEPERT](https://www.exepert.com/), and we open-source the parts other
-developers can use too.
+helping people and agents work together, and understand and see the chain-of-thoughts using
+[EXEPERT](https://www.exepert.com/).
 
 ### `// projects`
 

@@ -4,17 +4,22 @@ The body and skeleton are brianj.seely's anatomy series (CC BY 4.0; see
 CREDITS.md) as EXEPERT samples it into labelled point clouds: every point
 carries the bone it moves with, on the 22-joint rig EXEPERT fits to it.
 The figure takes Leonardo da Vinci's two poses at once:
-- the shoulder girdle lifts (the collarbones turn up), as it does whenever
-  the arms rise;
 - the arms swing about the shoulder joints to level, and again until the
   hands are level with the crown (a real arm span falls short of the
   height, so the fingertips can't reach a circle on the navel);
 - the legs stay together, and again open to 30 degrees from vertical, the
   equilateral gap Vitruvius describes; the circle passes through the soles.
 
+The rig's shoulder and hip joints are fitted to the bones themselves: a
+sphere fitted to each humeral and femoral head gives the true centre each
+limb turns about. The heads, necks and trochanters, which the point build
+files under the shoulder blade and the pelvis, are handed to their arm and
+leg, so a turned limb keeps its head in its socket.
+
 Three steps build it (make_art.py runs the last):
-1. `python vitruvian_xray.py pose <skin.obj> <pose.json>` works out the pose
-   from the labelled skin and writes every bone's transform.
+1. `python vitruvian_xray.py pose <skin.obj> <skeleton.obj> <folder>` fits
+   the joints, relabels the points and writes pose.json (every bone's
+   transform), skin.obj and skeleton.obj into the folder.
 2. vitruvian_body.py, in Blender, poses the body shell mesh with those
    transforms and merges both poses into one seamless surface:
    skin-posed.obj.
@@ -37,7 +42,7 @@ SS = 2  # supersampling
 UNIT = 430  # pixels per figure height
 CX, GROUND = W / 2, 594
 NAVEL = 0.6  # the circle's centre, as a fraction of height
-GIRDLE_LIFT = 15.0  # degrees the collarbones turn up
+GIRDLE_LIFT = 0.0  # degrees the collarbones turn up; about the true shoulder joints the arms need none
 
 # The rig's rest joints for the light atlas (EXEPERT's hero rig, "light-atlas/standing"),
 # in units of height: x the figure's left, y up, z toward the viewer.
@@ -115,20 +120,70 @@ def from_centre(points):
     return np.hypot(points[:, 0], points[:, 1] - NAVEL)
 
 
-def make_pose(skin, labels, lift_degrees=GIRDLE_LIFT):
+def fit_sphere(points):
+    """Least-squares sphere through points: centre and radius."""
+    a = np.c_[2 * points, np.ones(len(points))]
+    solution, *_ = np.linalg.lstsq(a, (points ** 2).sum(axis=1), rcond=None)
+    centre = solution[:3]
+    return centre, float(np.sqrt(max(solution[3] + centre @ centre, 0.0)))
+
+
+def find_head(points, radius_range, tolerance=0.001, tries=6000, seed=1490):
+    """The best sphere of a joint head among `points` (RANSAC, then refitted on its inliers)."""
+    rng = np.random.default_rng(seed)
+    best, best_count = None, 0
+    for _ in range(tries):
+        centre, radius = fit_sphere(points[rng.choice(len(points), 4, replace=False)])
+        if not radius_range[0] <= radius <= radius_range[1]:
+            continue
+        count = int((np.abs(np.linalg.norm(points - centre, axis=1) - radius) < tolerance).sum())
+        if count > best_count:
+            best, best_count = (centre, radius), count
+    centre, radius = best
+    inliers = np.abs(np.linalg.norm(points - centre, axis=1) - radius) < tolerance
+    return fit_sphere(points[inliers])
+
+
+def anatomy(skin, skin_labels, bones, bone_labels):
+    """Joint centres fitted to the humeral and femoral heads, and labels that give each head, neck
+    and trochanter (and the skin over the hip) to the limb it moves with."""
+    rig = dict(RIG)
+    skin_labels, bone_labels = skin_labels.copy(), bone_labels.copy()
+    for side, sign in SIDES:
+        bx = bones[:, 0] * sign
+        sockets = bones[(bx > 0.035) & (bx < 0.09) & (bones[:, 1] > 0.465) & (bones[:, 1] < 0.53)]
+        hip, hip_r = find_head(sockets, (0.011, 0.0145))
+        girdle = bones[(bone_labels == f"{side}Shoulder") & (bx > 0.07) & (bx < 0.135) & (bones[:, 1] > 0.755) & (bones[:, 1] < 0.825)]
+        shoulder, shoulder_r = find_head(girdle, (0.009, 0.017))
+        rig[f"{side}UpLeg"] = tuple(round(float(v), 4) for v in hip)
+        rig[f"{side}Arm"] = tuple(round(float(v), 4) for v in shoulder)
+        # The femur's head, neck and trochanters: below the socket's top, outside its centre.
+        femur = (bone_labels == "Hips") & (bx > hip[0] * sign - 0.002) & (bones[:, 1] < hip[1] + 0.006) & (bones[:, 1] > 0.38)
+        bone_labels[femur] = f"{side}UpLeg"
+        # The humerus's head and neck: the head's sphere, and what hangs below it outside its centre.
+        near = np.linalg.norm(bones - shoulder, axis=1) < shoulder_r + 0.0015
+        below = (bx > shoulder[0] * sign - 0.004) & (bones[:, 1] < shoulder[1] - 0.002) & (bones[:, 1] > 0.74)
+        bone_labels[(bone_labels == f"{side}Shoulder") & (near | below)] = f"{side}Arm"
+        # The skin over the hip joint and the trochanter turns with the leg.
+        sx = skin[:, 0] * sign
+        skin_labels[(skin_labels == "Hips") & (sx > hip[0] * sign) & (skin[:, 1] < hip[1] + 0.01)] = f"{side}UpLeg"
+    return rig, skin_labels, bone_labels
+
+
+def make_pose(skin, labels, rig=RIG, lift_degrees=GIRDLE_LIFT):
     """Every bone's transform for both of Leonardo's poses, worked out from the labelled skin."""
     crown = skin[labels == "Head"][:, 1].max()
     first, second = {b: IDENTITY for b in RIG}, {b: IDENTITY for b in RIG}
     radius, targets = 0.0, {}
     for side, sign in SIDES:
-        girdle = turn(RIG[f"{side}Shoulder"], sign * math.radians(lift_degrees))
-        shoulder = girdle[:, :2] @ np.array(RIG[f"{side}Arm"][:2]) + girdle[:, 2]
+        girdle = turn(rig[f"{side}Shoulder"], sign * math.radians(lift_degrees))
+        shoulder = girdle[:, :2] @ np.array(rig[f"{side}Arm"][:2]) + girdle[:, 2]
         arm = move(skin[np.isin(labels, ARM[side])], girdle)
         hand = move(skin[labels == f"{side}Hand"], girdle)[:, :2].mean(axis=0) - shoulder
         level = (0.0 if sign > 0 else math.pi) - math.atan2(hand[1], hand[0])
         up = lambda extra: move(arm, turn(shoulder, level + sign * extra))[:, 1].max() - crown
         raised = level + sign * bisect(0.0, 1.4, up)
-        hip = RIG[f"{side}UpLeg"]
+        hip = rig[f"{side}UpLeg"]
         foot = skin[labels == f"{side}Foot"][:, :2].mean(axis=0) - np.array(hip[:2])
         spread = sign * (math.radians(30) - math.atan2(foot[0] * sign, -foot[1]))
         first[f"{side}Shoulder"] = second[f"{side}Shoulder"] = girdle
@@ -148,7 +203,7 @@ def make_pose(skin, labels, lift_degrees=GIRDLE_LIFT):
         "lift_degrees": lift_degrees,
         "radius": float(radius),
         "targets": targets,
-        "rig": RIG,
+        "rig": rig,
         "parent": PARENT,
         "first": {b: m.tolist() for b, m in first.items()},
         "second": {b: m.tolist() for b, m in second.items()},
@@ -305,19 +360,37 @@ def finish(image: Image.Image, targets: dict) -> Image.Image:
     return image
 
 
+def write_labelled(path, points, labels, comment):
+    lines = [f"# {comment}"]
+    for bone in RIG:
+        chosen = points[labels == bone]
+        if len(chosen):
+            lines.append(f"g {bone}")
+            lines += [f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in chosen]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main():
-    if len(sys.argv) >= 4 and sys.argv[1] == "pose":
-        skin, labels = load(pathlib.Path(sys.argv[2]))
-        lift = float(sys.argv[4]) if len(sys.argv) > 4 else GIRDLE_LIFT
-        pathlib.Path(sys.argv[3]).write_text(json.dumps(make_pose(skin, labels, lift), indent=1), encoding="utf-8")
-        print("wrote", sys.argv[3])
+    if len(sys.argv) >= 5 and sys.argv[1] == "pose":
+        skin, skin_labels = load(pathlib.Path(sys.argv[2]))
+        bones, bone_labels = load(pathlib.Path(sys.argv[3]))
+        folder = pathlib.Path(sys.argv[4])
+        folder.mkdir(parents=True, exist_ok=True)
+        lift = float(sys.argv[5]) if len(sys.argv) > 5 else GIRDLE_LIFT
+        rig, skin_labels, bone_labels = anatomy(skin, skin_labels, bones, bone_labels)
+        pose = make_pose(skin, skin_labels, rig, lift)
+        (folder / "pose.json").write_text(json.dumps(pose, indent=1), encoding="utf-8")
+        note = "brianj.seely's anatomy series (CC BY 4.0), sampled; labels fitted to the joint heads"
+        write_labelled(folder / "skin.obj", skin, skin_labels, f"X-ray Vitruvian skin: {note}")
+        write_labelled(folder / "skeleton.obj", bones, bone_labels, f"X-ray Vitruvian skeleton: {note}")
+        print("wrote pose.json, skin.obj and skeleton.obj in", folder)
     elif len(sys.argv) == 6 and sys.argv[1] == "render":
         image = render(*(pathlib.Path(a) for a in sys.argv[2:5]))
         image.save(sys.argv[5], optimize=True)
         print("wrote", sys.argv[5], image.size)
     else:
         raise SystemExit(
-            "usage: vitruvian_xray.py pose <skin.obj> <pose.json> [lift degrees]\n"
+            "usage: vitruvian_xray.py pose <skin.obj> <skeleton.obj> <folder> [lift degrees]\n"
             "       vitruvian_xray.py render <skin-posed.obj> <skeleton.obj> <pose.json> <out.png>"
         )
 

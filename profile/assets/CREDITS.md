@@ -45,10 +45,12 @@ Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/):
 
 Changes: each surface was sampled into points (as for the landing page's
 "Light atlas" hero model, more densely). The body shell was posed as a mesh
-in Blender, rigged with weights smoothed across the shoulders and hips, into
+in Blender, rigged with weights smoothed across the hips, into
 Leonardo da Vinci's Vitruvian Man (arms level and raised, legs together and
-spread, the shoulder girdle lifted), and its two poses were merged into one
-surface (`vitruvian_body.py`). The bones were turned with the same joints.
+spread, each limb turned about its joint centre fitted to the bones), and
+its two poses were merged into one surface, the arms cut free of the chest
+where the sculpt pressed them to it (`vitruvian_body.py`). The bones were
+turned with the same joints.
 Both were drawn as an X-ray: the skin as a translucent shell, the bones glowing. The
 circle, square and proportion callouts follow Leonardo's drawing (c. 1490,
 public domain) and are illustrative. No mesh, texture or material is

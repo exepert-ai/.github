@@ -12,9 +12,9 @@ models/brain_vertex_low.obj from https://github.com/nxxcxx/Neural-Network
 (MIT; see CREDITS.md). It turns 360 degrees every 24 seconds, with callouts
 for its regions. vitruvian_xray.py draws the X-ray Vitruvian Man from the
 light atlas (brianj.seely's anatomy series, CC BY 4.0; see CREDITS.md):
-the folder given holds skin-posed.obj (the body, posed and merged by
-vitruvian_body.py in Blender), skeleton.obj and pose.json (from
-`vitruvian_xray.py pose`); vitruvian_xray.py lists the steps. The pixel characters
+the folder given holds pose.json and skeleton.obj (from
+`vitruvian_xray.py pose`) and skin-posed.obj (the body, posed and merged by
+vitruvian_body.py in Blender); vitruvian_xray.py lists the steps. The pixel characters
 in the repo banners are drawn from the grids below: original characters.
 
 Needs Pillow and NumPy.

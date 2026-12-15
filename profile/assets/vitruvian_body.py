@@ -6,20 +6,21 @@
 - shell.bin: the light atlas's body shell (brianj.seely's series, CC BY 4.0;
   see CREDITS.md) as float32 triangle corners, already in the hero frame
   (height 1, feet on y = 0, facing +z), as EXEPERT's point build normalises it.
-- skin.obj: the same shell's labelled points: each `g` group is the bone its
-  points move with. They give the mesh its skin weights.
-- pose.json: every bone's transform for both poses, from
-  `vitruvian_xray.py pose`.
+- skin.obj and pose.json: from `vitruvian_xray.py pose`. The skin's labelled
+  points give each vertex its bone; pose.json holds the fitted joints and
+  every bone's transform for both poses.
 
-The mesh is welded and subdivided, then rigged on the 22 joints. Each vertex
-takes the bone of its nearest labelled point, and the weights are smoothed
-along the surface, so shoulders and hips bend instead of breaking. The body
-is posed with arms level and legs together; then, posed again with arms
-raised and legs spread, only its limbs are kept, cut where they stop
-following the arms and legs and capped inside the first body. A voxel remesh
-merges the two into one watertight surface: the four arms and four legs grow
-out of one trunk with no seams. Points sampled uniformly over that surface
-are written to skin-posed.obj.
+The shell is cut into closed pieces. Each arm, with the deltoid over its
+humeral head, is cut off and capped: the sculpt fuses the inner arm to the
+torso from mid-chest to the armpit, and any skinning would stretch that strip
+into a web as the arm rises. The rest of the body is capped where the arms
+were. Each arm turns rigidly about its humeral head (after the shoulder
+girdle's lift); the body bends with smoothed skin weights at the shoulder
+girdle and the hips. The body with level arms and standing legs, plus the
+raised arms and the spread legs (cut where they stop following the legs and
+capped inside the body), are merged by a voxel remesh into one watertight
+surface, so every limb grows out of one trunk with no seams. Points sampled
+uniformly over it are written to skin-posed.obj.
 """
 import json
 import sys
@@ -28,20 +29,17 @@ import time
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
 SUBDIVISIONS = 2  # each splits every triangle in four
-# Weight smoothing passes along the surface: long at the hips, where the spread legs must flow out
-# of the pelvis, short at the shoulders, where a long blend would drag the torso's side up with the arm.
-SMOOTH_LEGS = 80
-SMOOTH_ARMS = 25
-# The hanging arms touch the torso; below the shoulder joints the torso's side keeps no arm weight,
-# so the armpit folds instead of the torso being dragged out with the arm.
-ARMPIT_Y = 0.77
-PRESERVE_VOLUME = False  # dual quaternion skinning
+SMOOTH_LEGS = 80  # weight smoothing passes along the surface at the hips
+SMOOTH_REST = 25  # and at the shoulder girdle
+DELTOID = 0.045  # girdle skin this close to a humeral head, outside its centre, goes with the arm
 VOXEL = 0.0025  # remesh voxel, in units of height
 SEED = 1490
+SIDES = (("Left", 1), ("Right", -1))
+ARM = {s: (f"{s}Arm", f"{s}ForeArm", f"{s}Hand") for s, _ in SIDES}
+LEGS = {f"{s}{p}" for s, _ in SIDES for p in ("UpLeg", "Leg", "Foot", "ToeBase")}
 
 
 def log(*parts):
@@ -57,164 +55,150 @@ def read_labelled(path):
             elif line.startswith("v "):
                 points.append([float(v) for v in line.split()[1:4]])
                 labels.append(group)
-    return np.array(points), labels
+    return np.array(points), np.array(labels)
 
 
-def build_shell(path):
-    corners = np.fromfile(path, dtype=np.float32).reshape(-1, 3)
-    bm = bmesh.new()
-    verts = [bm.verts.new(tuple(map(float, c))) for c in corners]
-    for index in range(0, len(verts), 3):
-        bm.faces.new(verts[index:index + 3])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    open_edges = sum(1 for e in bm.edges if len(e.link_faces) != 2)
-    log(f"shell: {len(corners) // 3} triangles, {len(bm.verts)} vertices welded, {open_edges} non-manifold edges")
-    for _ in range(SUBDIVISIONS):
-        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    mesh = bpy.data.meshes.new("body")
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new("body", mesh)
-    bpy.context.collection.objects.link(obj)
-    log(f"subdivided: {len(mesh.vertices)} vertices, {len(mesh.polygons)} faces")
-    return obj
-
-
-def build_rig(rig, parent):
-    data = bpy.data.armatures.new("rig")
-    obj = bpy.data.objects.new("rig", data)
-    bpy.context.collection.objects.link(obj)
-    bpy.context.view_layer.objects.active = obj
-    obj.select_set(True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    main_child = {"Hips": "Spine", "Spine2": "Neck"}
-    for name, head in rig.items():
-        bone = data.edit_bones.new(name)
-        bone.head = Vector(head)
-        children = [c for c, p in parent.items() if p == name]
-        child = main_child.get(name) or (children[0] if children else None)
-        if child:
-            tail = Vector(rig[child])
-        elif name == "Head":
-            tail = Vector(head) + Vector((0, 0.07, 0))
-        elif name.endswith("Hand"):
-            tail = Vector(head) + (Vector(head) - Vector(rig[parent[name]])).normalized() * 0.06
-        else:  # toes
-            tail = Vector(head) + Vector((0, 0, 0.03))
-        bone.tail = tail
-    for name, p in parent.items():
-        if p:
-            data.edit_bones[name].parent = data.edit_bones[p]
-    bpy.ops.object.mode_set(mode="OBJECT")
-    return obj
-
-
-def weight_from_labels(body, rig, skin_path):
-    """Nearest labelled point's bone, then smoothed along the surface."""
-    points, labels = read_labelled(skin_path)
-    names = list(rig)
-    index = {n: i for i, n in enumerate(names)}
+def tree_of(points):
     tree = KDTree(len(points))
     for i, p in enumerate(points):
         tree.insert(p, i)
     tree.balance()
-    mesh = body.data
-    n = len(mesh.vertices)
-    co = np.empty(n * 3)
-    mesh.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3)
-    weights = np.zeros((n, len(names)))
-    for v in range(n):
-        _, nearest, _ = tree.find(co[v])
-        weights[v, index[labels[nearest]]] = 1.0
-    edges = np.empty(len(mesh.edges) * 2, dtype=np.int64)
-    mesh.edges.foreach_get("vertices", edges)
-    edges = edges.reshape(-1, 2)
-    degree = np.bincount(edges.ravel(), minlength=n).astype(float)[:, None]
-    legs = np.array([name == "Hips" or "Leg" in name or "Foot" in name or "Toe" in name for name in names])
-    arm_cols = [index[n] for n in names if n.endswith(("Arm", "ForeArm", "Hand"))]
-    trunk = np.isin(weights.argmax(axis=1), [index[n] for n in ("Hips", "Spine", "Spine1", "Spine2")])
-    blocked = np.nonzero(trunk & (co[:, 1] < ARMPIT_Y))[0]
-    for step in range(max(SMOOTH_LEGS, SMOOTH_ARMS)):
-        active = np.where(legs, step < SMOOTH_LEGS, step < SMOOTH_ARMS)
-        total = np.zeros_like(weights)
-        np.add.at(total, edges[:, 0], weights[edges[:, 1]])
-        np.add.at(total, edges[:, 1], weights[edges[:, 0]])
-        smoothed = 0.5 * weights + 0.5 * total / np.maximum(degree, 1)
-        weights[:, active] = smoothed[:, active]
-        weights[np.ix_(blocked, arm_cols)] = 0.0
-    weights /= weights.sum(axis=1, keepdims=True)
-    groups = {name: body.vertex_groups.new(name=name) for name in names}
-    q = np.round(weights * 100).astype(int)  # assign in batches of equal weight
-    for b, name in enumerate(names):
-        for level in np.unique(q[:, b]):
-            if level == 0:
-                continue
-            groups[name].add(np.nonzero(q[:, b] == level)[0].tolist(), level / 100, "REPLACE")
-    unweighted = int((q.sum(axis=1) == 0).sum())
-    log(f"weights: {len(points)} labelled points, {unweighted} vertices without weight")
-    return weights, names
+    return tree
 
 
-def affine(m):
-    (a, b, tx), (c, d, ty) = m
-    return Matrix(((a, b, 0, tx), (c, d, 0, ty), (0, 0, 1, 0), (0, 0, 0, 1)))
+def nearest(tree, labels, coords):
+    return np.array([labels[tree.find(c)[1]] for c in coords])
 
 
-def posed_copy(body, rig_obj, transforms, order):
-    for name in order:
-        rig_obj.pose.bones[name].matrix = affine(transforms[name]) @ rig_obj.data.bones[name].matrix_local
-        bpy.context.view_layer.update()
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    mesh = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
-    for bone in rig_obj.pose.bones:
-        bone.matrix_basis = Matrix.Identity(4)
-    bpy.context.view_layer.update()
-    return mesh
+def weld(corners):
+    key = np.round(corners / 1e-5).astype(np.int64)
+    _, first, inverse = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return corners[first].astype(float), inverse.ravel().reshape(-1, 3)
 
 
-LIMBS = {f"{side}{part}" for side in ("Left", "Right") for part in ("Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase")}
+def rim_loops(bm):
+    """The boundary as ordered loops of vertices."""
+    rims = {e for e in bm.edges if e.is_boundary}
+    loops = []
+    while rims:
+        edge = rims.pop()
+        start, here = edge.verts
+        loop = [start, here]
+        while here is not start:
+            nxt = next((e for e in here.link_edges if e in rims), None)
+            if nxt is None:
+                break
+            rims.discard(nxt)
+            here = nxt.other_vert(here)
+            loop.append(here)
+        loops.append(loop[:-1] if loop[-1] is start else loop)
+    return loops
 
 
-def limbs_only(mesh, weights, names, threshold=0.5):
-    """The posed limbs alone: every face whose corners follow the arms and legs at least `threshold`,
-    with the cuts at the shoulders and hips capped. The caps lie inside the first pose's body."""
-    columns = [i for i, name in enumerate(names) if name in LIMBS]
-    keep = weights[:, columns].sum(axis=1) >= threshold
+def cap(bm):
+    """Every hole closed by a fan to its centre; returns how many rim edges were capped."""
+    capped = 0
+    for loop in rim_loops(bm):
+        if len(loop) < 3:
+            continue
+        centre = bm.verts.new(tuple(sum((v.co for v in loop), loop[0].co * 0) / len(loop)))
+        for a, b in zip(loop, loop[1:] + loop[:1]):
+            try:
+                bm.faces.new((a, b, centre))
+                capped += 1
+            except ValueError:
+                pass
+    return capped
+
+
+def closed(verts, tris, name, subdivide=True):
+    """The faces as one bmesh with every hole capped, optionally subdivided; as arrays."""
+    used, local = np.unique(tris, return_inverse=True)
     bm = bmesh.new()
-    bm.from_mesh(mesh)
-    bm.verts.ensure_lookup_table()
-    drop = [f for f in bm.faces if not all(keep[v.index] for v in f.verts)]
-    bmesh.ops.delete(bm, geom=drop, context="FACES")
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-    rims = [e for e in bm.edges if e.is_boundary]
-    bmesh.ops.holes_fill(bm, edges=rims, sides=0)
-    bmesh.ops.triangulate(bm, faces=bm.faces[:])
-    out = bpy.data.meshes.new("limbs")
-    bm.to_mesh(out)
-    open_edges = sum(1 for e in bm.edges if e.is_boundary)
+    vs = [bm.verts.new(tuple(verts[i])) for i in used]
+    for a, b, c in local.reshape(-1, 3):
+        try:
+            bm.faces.new((vs[a], vs[b], vs[c]))
+        except ValueError:
+            pass
+    rims = cap(bm)
+    for _ in range(SUBDIVISIONS if subdivide else 0):
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    open_edges = sum(1 for e in bm.edges if not e.is_manifold)
+    bm.verts.index_update()
+    out_v = np.array([v.co[:] for v in bm.verts])
+    out_t = np.array([[v.index for v in f.verts] for f in bm.faces])
     bm.free()
-    log(f"limbs: {len(out.vertices)} vertices, {len(rims)} rim edges capped, {open_edges} still open")
+    log(f"{name}: {rims} rim edges capped, {len(out_v)} vertices, {open_edges} non-manifold edges")
+    return out_v, out_t
+
+
+def cut_pieces(verts, tris, labels, rig):
+    """Each arm (and the deltoid over its head) and the rest of the body, as separate face sets."""
+    piece = np.full(len(verts), "body", dtype=object)
+    for side, sign in SIDES:
+        head = np.array(rig[f"{side}Arm"])
+        arm = np.isin(labels, ARM[side])
+        deltoid = (labels == f"{side}Shoulder") & (np.linalg.norm(verts - head, axis=1) < DELTOID) & (verts[:, 0] * sign > head[0] * sign - 0.01)
+        piece[arm | deltoid] = side
+    # Each face goes to the piece that owns most of its corners, so the cut runs along edges and
+    # every rim is one clean loop.
+    face_piece = piece[tris]
+    owner = np.where((face_piece == "body").sum(axis=1) >= 2, "body",
+                     np.where((face_piece == "Left").sum(axis=1) >= 2, "Left", "Right"))
+    out = {name: tris[owner == name] for name in ("body", "Left", "Right")}
+    log("cut: " + ", ".join(f"{name} {len(t)} faces" for name, t in out.items()))
     return out
 
 
-def mesh_arrays(mesh):
-    co = np.empty(len(mesh.vertices) * 3)
-    mesh.vertices.foreach_get("co", co)
-    mesh.calc_loop_triangles()
-    tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int64)
-    mesh.loop_triangles.foreach_get("vertices", tris)
-    return co.reshape(-1, 3), tris.reshape(-1, 3)
+def edges_of(tris):
+    e = np.sort(np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+    return np.unique(e, axis=0)
 
 
-def merged(meshes):
+def body_weights(verts, tris, labels, names):
+    """One-hot bones from the labels, smoothed along the surface (long at the hips, short above)."""
+    index = {n: i for i, n in enumerate(names)}
+    w = np.zeros((len(verts), len(names)))
+    w[np.arange(len(verts)), [index[l] for l in labels]] = 1.0
+    edges = edges_of(tris)
+    degree = np.bincount(edges.ravel(), minlength=len(verts)).astype(float)[:, None]
+    legs = np.array([n == "Hips" or n in LEGS for n in names])
+    for step in range(max(SMOOTH_LEGS, SMOOTH_REST)):
+        active = np.where(legs, step < SMOOTH_LEGS, step < SMOOTH_REST)
+        total = np.zeros_like(w)
+        np.add.at(total, edges[:, 0], w[edges[:, 1]])
+        np.add.at(total, edges[:, 1], w[edges[:, 0]])
+        smoothed = 0.5 * w + 0.5 * total / np.maximum(degree, 1)
+        w[:, active] = smoothed[:, active]
+    return w / w.sum(axis=1, keepdims=True)
+
+
+def skin(verts, weights, names, transforms):
+    """Linear blend skinning with the poses' turns in the picture's plane."""
+    m = np.zeros((len(verts), 2, 3))
+    for b, name in enumerate(names):
+        m += weights[:, b, None, None] * np.array(transforms[name])[None]
+    out = verts.copy()
+    out[:, :2] = np.einsum("vij,vj->vi", m[:, :, :2], verts[:, :2]) + m[:, :, 2]
+    return out
+
+
+def turned(verts, transform):
+    m = np.array(transform)
+    out = verts.copy()
+    out[:, :2] = verts[:, :2] @ m[:, :2].T + m[:, 2]
+    return out
+
+
+def merge(parts):
     verts, faces, offset = [], [], 0
-    for mesh in meshes:
-        co, tris = mesh_arrays(mesh)
-        verts.append(co)
-        faces.append(tris + offset)
-        offset += len(co)
+    for v, t in parts:
+        verts.append(v)
+        faces.append(t + offset)
+        offset += len(v)
     mesh = bpy.data.meshes.new("both")
     mesh.from_pydata(np.concatenate(verts).tolist(), [], np.concatenate(faces).tolist())
     obj = bpy.data.objects.new("both", mesh)
@@ -223,12 +207,17 @@ def merged(meshes):
     remesh.mode = "VOXEL"
     remesh.voxel_size = VOXEL
     remesh.adaptivity = 0.0
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    return bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
+    return bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
 
 
 def sample(mesh, count, out_path):
-    co, tris = mesh_arrays(mesh)
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    mesh.calc_loop_triangles()
+    tris = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int64)
+    mesh.loop_triangles.foreach_get("vertices", tris)
+    tris = tris.reshape(-1, 3)
     a, b, c = co[tris[:, 0]], co[tris[:, 1]], co[tris[:, 2]]
     areas = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
     rng = np.random.default_rng(SEED)
@@ -240,7 +229,7 @@ def sample(mesh, count, out_path):
     lines += [f"v {x:.4f} {y:.4f} {z:.4f}" for x, y, z in points]
     with open(out_path, "w", encoding="utf-8", newline="\n") as file:
         file.write("\n".join(lines) + "\n")
-    log(f"sampled {count} points over {len(tris)} triangles, area {areas.sum():.3f}")
+    log(f"sampled {count} points over {len(tris)} triangles, {len(mesh.vertices)} vertices")
 
 
 def main():
@@ -251,18 +240,31 @@ def main():
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj, do_unlink=True)
     pose = json.loads(open(pose_path, encoding="utf-8").read())
-    body = build_shell(shell_path)
-    rig_obj = build_rig(pose["rig"], pose["parent"])
-    weights, names = weight_from_labels(body, pose["rig"], skin_path)
-    modifier = body.modifiers.new("rig", "ARMATURE")
-    modifier.object = rig_obj
-    modifier.use_deform_preserve_volume = PRESERVE_VOLUME
-    order = list(pose["rig"])  # parents come before their children
-    first = posed_copy(body, rig_obj, pose["first"], order)
-    second = limbs_only(posed_copy(body, rig_obj, pose["second"], order), weights, names)
-    log(f"posed both in {time.time() - start:.1f}s")
-    union = merged([first, second])
-    log(f"remeshed: {len(union.vertices)} vertices, {len(union.polygons)} faces, {time.time() - start:.1f}s")
+    rig, names = pose["rig"], list(pose["rig"])
+    points, labels = read_labelled(skin_path)
+    tree = tree_of(points)
+    verts, tris = weld(np.fromfile(shell_path, dtype=np.float32).reshape(-1, 3))
+    log(f"shell: {len(tris)} triangles, {len(verts)} vertices")
+    pieces = cut_pieces(verts, tris, nearest(tree, labels, verts), rig)
+
+    body_v, body_t = closed(verts, pieces["body"], "body")
+    body_points = ~np.isin(labels, [b for s, _ in SIDES for b in ARM[s]])
+    body_tree = tree_of(points[body_points])
+    w = body_weights(body_v, body_t, nearest(body_tree, labels[body_points], body_v), names)
+    arms = {side: closed(verts, pieces[side], f"{side.lower()} arm") for side, _ in SIDES}
+
+    parts = [(skin(body_v, w, names, pose["first"]), body_t)]
+    for side, _ in SIDES:
+        arm_v, arm_t = arms[side]
+        parts.append((turned(arm_v, pose["first"][f"{side}Arm"]), arm_t))
+        parts.append((turned(arm_v, pose["second"][f"{side}Arm"]), arm_t))
+    # The spread legs: the body posed again, only where it follows the legs, capped.
+    spread_v = skin(body_v, w, names, pose["second"])
+    legs = w[:, [i for i, n in enumerate(names) if n in LEGS]].sum(axis=1) >= 0.5
+    parts.append(closed(spread_v, body_t[legs[body_t].all(axis=1)], "spread legs", subdivide=False))
+    log(f"posed in {time.time() - start:.1f}s")
+    union = merge(parts)
+    log(f"remeshed: {len(union.polygons)} faces, {time.time() - start:.1f}s")
     sample(union, count, out_path)
     log(f"done in {time.time() - start:.1f}s")
 

@@ -6,9 +6,9 @@
   .l{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;font-size:12px;fill:#8a8f98}
   .bob{animation:bob 1.4s steps(2,end) infinite}
   @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-  .hover{animation:hover 2.2s ease-in-out infinite}
+  .hover{animation:hover 2.2s steps(11,end) infinite}
   @keyframes hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
-  .glow{animation:glow 2.4s ease-in-out infinite}
+  .glow{animation:glow 2.4s steps(6,end) infinite}
   @keyframes glow{0%,100%{opacity:1}50%{opacity:.55}}
 </style>
 <rect x="0.5" y="0.5" width="1279" height="359" rx="14" fill="#07080a" stroke="#c8f000" stroke-opacity=".3"/>

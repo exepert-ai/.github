@@ -50,7 +50,30 @@ def png_data_uri(image: Image.Image) -> str:
 
 
 SPIN_SECONDS = 24  # one full turn
-SINE = "cubic-bezier(.37,0,.63,1)"  # ease-in-out sine: alternate halves trace a cosine
+FPS = 24  # every animation moves in steps on one shared clock: at most 24 redraws a second
+ORBIT_STOPS = 32  # keyframes per turn; straight lines between them stay within 0.5% of the circle
+LASER_STOPS = 11  # keyframes per laser pass: 5.5 s at FPS is 132 steps, 12 between stops
+BANDS = 360  # dots are animated in bands of equal angle around the spin axis (1 degree each)
+TIERS = tuple((colour, size) for colour in ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff") for size in (2.2, 3.2))
+
+
+def on_clock(seconds: float) -> float:
+    """A time rounded to the shared 1/FPS clock, so step boundaries line up."""
+    return round(round(seconds * FPS) / FPS, 4)
+
+
+def orbit_keyframes(name: str, value, with_depth: bool) -> str:
+    """One turn as ORBIT_STOPS keyframes. value(c) gives the transform at
+    cos(angle) = c; with_depth adds the dots' stroke-opacity (front 1, back .12)."""
+    stops = []
+    for i in range(ORBIT_STOPS + 1):
+        angle = 2 * math.pi * i / ORBIT_STOPS
+        c, s = math.cos(angle), math.sin(angle)
+        body = f"transform:{value(c)}"
+        if with_depth:
+            body += f";stroke-opacity:{0.56 - 0.44 * s:.3f}"
+        stops.append(f"{100 * i / ORBIT_STOPS:.4f}%{{{body}}}")
+    return f"@keyframes {name}{{{''.join(stops)}}}"
 
 
 def load_brain(obj_path: pathlib.Path, stride: int = 7) -> tuple[list[tuple[float, float, float]], list[tuple[float, float, float]]]:
@@ -87,52 +110,70 @@ REGIONS = [
 def phase_delay(phase: float) -> float:
     """The animation delay that makes cos(2πt/T) run as cos(2πt/T - phase)."""
     shift = (phase / (2 * math.pi)) * SPIN_SECONDS % SPIN_SECONDS
-    return round(shift - SPIN_SECONDS, 3)
+    return on_clock(shift - SPIN_SECONDS)
 
 
 def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, str]:
     """The turning brain, its scanner frame and callouts; returns (svg, css).
 
-    Each dot's screen x is x·cosθ + z·sinθ, a cosine in time: a translateX
-    animation with an ease-in-out-sine curve, running back and forth, traces
-    it exactly, and the dot's phase becomes its animation delay. Depth is the
-    same cosine a quarter turn later, drawn as opacity.
+    A dot at distance r from the spin axis and angle φ around it is drawn at
+    x = r·cos(θ - φ), with depth r·sin(φ - θ). Dots with the same φ move
+    together, so they share one group: the dots sit at x = r, and the group's
+    scaleX(cos) puts each where it belongs, whatever its r. Depth is the
+    group's stroke-opacity, which its dots inherit: unlike opacity, it needs
+    no layer of its own for each band. The dots are round stroke caps with a
+    non-scaling stroke, so squeezing the group never squeezes a dot. That is
+    BANDS animations for thousands of dots, each stepping on the FPS clock.
     """
     rng = random.Random(5)
     half = SPIN_SECONDS / 2
-    blues = ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff")
-    dots = []
+    step = f"steps({SPIN_SECONDS * FPS // ORBIT_STOPS},end)"  # per keyframe: FPS steps a second
+    # Per band: the dots of each tier, and the few (3%) that twinkle on their own.
+    bands: dict[int, tuple[list[list[tuple[float, float]]], list[tuple[tuple[float, float], float, float]]]] = {}
     for x, y, z in drawn:
-        amplitude = scale * math.hypot(x, z)
-        phi = math.atan2(z, x)
-        colour = rng.choice(blues)
-        radius = round(rng.uniform(1.0, 1.8), 1)
-        dot = (
-            f'<circle class="p" r="{radius}" cy="{-y * scale:.1f}" fill="{colour}" '
-            f'style="--a:{amplitude:.1f}px;animation-delay:{phase_delay(phi)}s"/>'
-        )
+        band = round(math.atan2(z, x) / (2 * math.pi) * BANDS) % BANDS
+        tier = rng.randrange(len(TIERS))
+        point = (scale * math.hypot(x, z), -y * scale)
+        tiers, sparks = bands.setdefault(band, ([[] for _ in TIERS], []))
         if rng.random() < 0.03:
-            dot = f'<g class="sg" style="animation-delay:-{rng.uniform(0, 5):.2f}s">{dot.replace(colour, "#e6f7ff")}</g>'
-        dots.append(f'<g class="d" style="animation-delay:{phase_delay(phi - math.pi / 2)}s">{dot}</g>')
+            sparks.append((point, TIERS[tier][1], on_clock(rng.uniform(0, 5))))
+        else:
+            tiers[tier].append(point)
+    dots = []
+    for band, (tiers, sparks) in sorted(bands.items()):
+        paths = "".join(
+            f'<path d="{"".join(f"M{r:.1f} {py:.1f}h.01" for r, py in points)}" stroke="{colour}" stroke-width="{size}"/>'
+            for (colour, size), points in zip(TIERS, tiers)
+            if points
+        ) + "".join(
+            f'<path class="sg" d="M{r:.1f} {py:.1f}h.01" stroke="#e6f7ff" stroke-width="{size}" style="animation-delay:-{delay}s"/>'
+            for (r, py), size, delay in sparks
+        )
+        phi = 2 * math.pi * band / BANDS
+        dots.append(f'<g class="o" style="animation-delay:{phase_delay(phi)}s">{paths}</g>')
 
     # The scanner frame.
     hw, top_h, bottom_h = 285, 162, 162
     left, right, top, bottom = cx - hw, cx + hw, cy - top_h, cy + bottom_h
     slots_y = {"upper": -82, "lower": 66}
     callouts = []
+    stretch_keyframes = []
     for name, role, target, (side, slot) in REGIONS:
         x, y, z = min(every, key=lambda p: sum((p[i] - target[i]) ** 2 for i in range(3)))
         amplitude = scale * math.hypot(x, z)
         phi = math.atan2(z, x)
         delay = phase_delay(phi)
         facing = (math.atan2(-x, z) % (2 * math.pi)) / (2 * math.pi) * SPIN_SECONDS
-        show = round(facing - half, 3)
+        show = on_clock(facing - half)
         py, sy = -y * scale, slots_y[slot]
         sign = -1 if side == "left" else 1
         edge = sign * hw
         knee = sign * (hw - 25)
         label_x = edge + sign * 16
         anchor = "end" if side == "left" else "start"
+        stretch_keyframes.append(
+            orbit_keyframes(f"st{len(callouts)}", lambda c, a=amplitude, k=knee: f"scaleX({a * c - k:.2f})", False)
+        )
         callouts.append(
             f'<g class="co" style="animation-delay:{show}s">'
             f'<text x="{label_x + sign * 7}" y="{sy - 3}" text-anchor="{anchor}" class="m cn">{name}</text>'
@@ -140,8 +181,8 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
             f'<circle cx="{label_x}" cy="{sy}" r="2" fill="{LIME}"/>'
             f'<path d="M{label_x} {sy}H{knee}V{py:.1f}" fill="none" stroke="{LIME}" stroke-opacity=".7" stroke-width="1"/>'
             f'<g transform="translate({knee},{py:.1f})"><line class="sx" x1="0" y1="0" x2="1" y2="0" stroke="{LIME}" stroke-opacity=".7" '
-            f'style="--l0:{amplitude - knee:.1f};--l1:{-amplitude - knee:.1f};animation-delay:{delay}s"/></g>'
-            f'<g class="p" style="--a:{amplitude:.1f}px;animation-delay:{delay}s">'
+            f'style="animation-name:st{len(callouts)};animation-delay:{delay}s"/></g>'
+            f'<g class="ox" style="--a:{amplitude:.1f}px;animation-delay:{delay}s">'
             f'<circle r="7" cy="{py:.1f}" fill="none" stroke="{LIME}" stroke-width="1.2"/>'
             f'<circle r="2.2" cy="{py:.1f}" fill="{LIME}"/></g>'
             f"</g>"
@@ -153,27 +194,33 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
         f"M{left} {bottom - arm}V{bottom}H{left + arm}M{right - arm} {bottom}H{right}V{bottom - arm}"
     )
     ticks = "".join(
-        f'<line x1="{left}" y1="{yy}" x2="{left + (8 if i % 5 == 0 else 4)}" y2="{yy}"/>'
-        f'<line x1="{right}" y1="{yy}" x2="{right - (8 if i % 5 == 0 else 4)}" y2="{yy}"/>'
+        f"M{left} {yy}h{8 if i % 5 == 0 else 4}M{right} {yy}h-{8 if i % 5 == 0 else 4}"
         for i, yy in enumerate(range(int(top) + 10, int(bottom) - 6, 10))
     ) + "".join(
-        f'<line x1="{xx}" y1="{bottom}" x2="{xx}" y2="{bottom - (8 if i % 5 == 0 else 4)}"/>'
+        f"M{xx} {bottom}v-{8 if i % 5 == 0 else 4}"
         for i, xx in enumerate(range(int(left) + 10, int(right) - 6, 10))
     )
     dial_x, dial_y = right - 30, top + 32
     dial = (
         f'<circle cx="{dial_x}" cy="{dial_y}" r="15" fill="none" stroke="{LIME}" stroke-opacity=".5"/>'
+        + '<path d="'
         + "".join(
-            f'<line x1="{dial_x + 15 * math.cos(a):.1f}" y1="{dial_y + 15 * math.sin(a):.1f}" '
-            f'x2="{dial_x + 12 * math.cos(a):.1f}" y2="{dial_y + 12 * math.sin(a):.1f}" stroke="{LIME}" stroke-opacity=".6"/>'
+            f"M{dial_x + 15 * math.cos(a):.1f} {dial_y + 15 * math.sin(a):.1f}L{dial_x + 12 * math.cos(a):.1f} {dial_y + 12 * math.sin(a):.1f}"
             for a in [i * math.pi / 4 for i in range(8)]
         )
+        + f'" stroke="{LIME}" stroke-opacity=".6"/>'
         + f'<line class="needle" x1="{dial_x}" y1="{dial_y}" x2="{dial_x}" y2="{dial_y - 11}" stroke="{MAGENTA}" stroke-width="2"/>'
         + f'<text x="{dial_x - 22}" y="{dial_y + 4}" text-anchor="end" class="m s">YAW</text>'
     )
+    # The laser eases in and out at each end (a sine), sampled for the stepped clock.
+    travel = bottom - top - 8
+    laser_keyframes = "@keyframes laser{" + "".join(
+        f"{100 * i / LASER_STOPS:.4f}%{{transform:translateY({travel * (1 - math.cos(math.pi * i / LASER_STOPS)) / 2:.1f}px)}}"
+        for i in range(LASER_STOPS + 1)
+    ) + "}"
     svg = f"""
   <rect x="{left}" y="{top}" width="{2 * hw}" height="{bottom - top}" fill="#05070a" fill-opacity=".6" stroke="{LIME}" stroke-opacity=".22"/>
-  <g stroke="{LIME}" stroke-opacity=".4">{ticks}</g>
+  <path d="{ticks}" stroke="{LIME}" stroke-opacity=".4"/>
   <path d="{brackets}" fill="none" stroke="{LIME}" stroke-width="2"/>
   <text x="{left}" y="{top - 10}" class="m s">EXEPERT.EXE // CORTICAL SCAN</text>
   <text x="{right}" y="{top - 10}" text-anchor="end" class="m s">AXIAL SWEEP · {SPIN_SECONDS}S</text>
@@ -183,22 +230,23 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
   <g class="laser"><line x1="{left + 2}" y1="{top + 4}" x2="{right - 2}" y2="{top + 4}" stroke="{LIME}" stroke-opacity=".55"/><rect x="{left + 2}" y="{top - 20}" width="{2 * hw - 4}" height="24" fill="url(#trail)"/></g>
   <text x="{left + 14}" y="{bottom - 12}" class="m" font-size="10" fill="{FAINT}">POINT CLOUD: NXXCXX/NEURAL-NETWORK (MIT) · ILLUSTRATIVE</text>"""
     css = f"""
-  .p{{animation:spin {half}s {SINE} infinite alternate}}
-  @keyframes spin{{from{{transform:translateX(var(--a))}}to{{transform:translateX(calc(-1 * var(--a)))}}}}
-  .d{{animation:depth {half}s {SINE} infinite alternate}}
-  @keyframes depth{{from{{opacity:1}}to{{opacity:.12}}}}
-  .sg{{animation:spark 4.6s ease-in-out infinite}}
-  @keyframes spark{{0%,70%,100%{{opacity:.3}}82%{{opacity:1}}}}
-  .co{{opacity:0;animation:callout {SPIN_SECONDS}s linear infinite}}
-  @keyframes callout{{0%,40%{{opacity:0}}45%,55%{{opacity:1}}60%,100%{{opacity:0}}}}
-  .sx{{animation:stretch {half}s {SINE} infinite alternate}}
-  @keyframes stretch{{from{{transform:scaleX(var(--l0))}}to{{transform:scaleX(var(--l1))}}}}
+  .o{{animation:orbit {SPIN_SECONDS}s {step} infinite;transform-origin:0 0}}
+  .o path{{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}}
+  {orbit_keyframes("orbit", lambda c: f"scaleX({c if abs(c) > 0.001 else 0.001:.4f})", True)}
+  .ox{{animation:orbitx {SPIN_SECONDS}s {step} infinite}}
+  {orbit_keyframes("orbitx", lambda c: f"translateX(calc(var(--a) * {c:.4f}))", False)}
+  .sx{{animation-duration:{SPIN_SECONDS}s;animation-timing-function:{step};animation-iteration-count:infinite}}
+  {''.join(stretch_keyframes)}
+  .sg{{animation:spark 5s infinite}}
+  @keyframes spark{{0%{{opacity:.3;animation-timing-function:steps(1,end)}}70%{{opacity:.3;animation-timing-function:steps(15,end)}}82.5%{{opacity:1;animation-timing-function:steps(21,end)}}100%{{opacity:.3}}}}
+  .co{{opacity:0;animation:callout {SPIN_SECONDS}s infinite}}
+  @keyframes callout{{0%{{opacity:0;animation-timing-function:steps(1,end)}}41.6667%{{opacity:0;animation-timing-function:steps(30,end)}}46.875%{{opacity:1;animation-timing-function:steps(1,end)}}53.125%{{opacity:1;animation-timing-function:steps(30,end)}}58.3333%{{opacity:0;animation-timing-function:steps(1,end)}}100%{{opacity:0}}}}
   .cn{{font-size:12px;fill:{LIME};letter-spacing:2px;font-weight:700}}
   .cr{{font-size:12px;fill:{TEXT}}}
-  .needle{{animation:yaw {SPIN_SECONDS}s linear infinite;transform-origin:{dial_x}px {dial_y}px}}
+  .needle{{animation:yaw {SPIN_SECONDS}s steps({SPIN_SECONDS * FPS},end) infinite;transform-origin:{dial_x}px {dial_y}px}}
   @keyframes yaw{{to{{transform:rotate(360deg)}}}}
-  .laser{{animation:laser 5.5s ease-in-out infinite alternate}}
-  @keyframes laser{{from{{transform:translateY(0)}}to{{transform:translateY({bottom - top - 8}px)}}}}"""
+  .laser{{animation:laser 5.5s steps({int(5.5 * FPS) // LASER_STOPS},end) infinite alternate}}
+  {laser_keyframes}"""
     return svg, css
 
 
@@ -208,10 +256,10 @@ def banner_svg(obj_path: pathlib.Path) -> str:
     horizon = 300
     grid = []
     for i in range(-18, 19):
-        grid.append(f'<line x1="{cx + i * 6}" y1="{horizon}" x2="{cx + i * 120}" y2="{h}"/>')
+        grid.append(f"M{cx + i * 6} {horizon}L{cx + i * 120} {h}")
     y, step = horizon + 4, 4.0
     while y < h:
-        grid.append(f'<line x1="0" y1="{y:.1f}" x2="{w}" y2="{y:.1f}"/>')
+        grid.append(f"M0 {y:.1f}H{w}")
         step *= 1.32
         y += step
     every, drawn = load_brain(obj_path)
@@ -228,15 +276,14 @@ def banner_svg(obj_path: pathlib.Path) -> str:
 <style>
   .m{{font-family:{MONO}}}
   .s{{font-size:11px;fill:{DIM};letter-spacing:2px}}
-  .g line{{stroke:{LIME};stroke-opacity:.12;stroke-width:1}}
-  .sweep{{animation:sweep 6s linear infinite}}
+  .sweep{{animation:sweep 6s steps({6 * FPS},end) infinite}}
   @keyframes sweep{{0%{{transform:translateY(-140px)}}100%{{transform:translateY({h + 40}px)}}}}
   {scan_css}
 </style>
 <g clip-path="url(#frame)">
   <rect width="{w}" height="{h}" fill="{BG}"/>
   <rect width="{w}" height="{h}" fill="url(#glow)"/>
-  <g class="g">{''.join(grid)}</g>
+  <path d="{''.join(grid)}" stroke="{LIME}" stroke-opacity=".12"/>
   <rect y="{horizon - 40}" width="{w}" height="60" fill="url(#fade)"/>
   <line x1="0" y1="{horizon}" x2="{w}" y2="{horizon}" stroke="{LIME}" stroke-opacity=".3"/>
   {scan_svg}
@@ -435,9 +482,9 @@ def crew_svg() -> str:
   .l{{font-family:{MONO};font-size:12px;fill:{DIM}}}
   .bob{{animation:bob 1.4s steps(2,end) infinite}}
   @keyframes bob{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-6px)}}}}
-  .hover{{animation:hover 2.2s ease-in-out infinite}}
+  .hover{{animation:hover 2.2s steps(11,end) infinite}}
   @keyframes hover{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-12px)}}}}
-  .glow{{animation:glow 2.4s ease-in-out infinite}}
+  .glow{{animation:glow 2.4s steps(6,end) infinite}}
   @keyframes glow{{0%,100%{{opacity:1}}50%{{opacity:.55}}}}
 </style>
 <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="14" fill="{BG}" stroke="{LIME}" stroke-opacity=".3"/>

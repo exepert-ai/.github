@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: human and agent interfaces, open-sourced. A particle brain with live cortical readouts.">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: human and agent interfaces, open-sourced. An illustrative particle brain turns slowly inside a scanner frame, with callouts for each region as it comes round.">
 </p>
 
 <p align="center">

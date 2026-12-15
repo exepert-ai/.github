@@ -1,12 +1,18 @@
 """The X-ray Vitruvian Man for the org profile: a static PNG.
 
-The body is EXEPERT's own Vitruvian Man point cloud (the `leonardo` pose:
-both arm and both leg positions, as in Leonardo da Vinci's drawing), which
-EXEPERT generates from simple solids, so there is no third-party mesh. The
-skeleton is drawn here on the same joints, and the circle and square follow
-the generator's proportions. make_art.py calls render(); on its own:
+The body and skeleton are brianj.seely's anatomy series (CC BY 4.0; see
+CREDITS.md) as EXEPERT samples it into labelled point clouds: every point
+carries the bone it moves with. This script re-poses them into Leonardo da
+Vinci's figure: each arm swung about its shoulder to level and again until
+the fingertips meet the circle, each leg swung about its hip until the sole
+meets it, the circle centred on the navel. Then the skin is drawn as a
+translucent shell and the bones as a glowing X-ray.
 
-    python vitruvian_xray.py <leonardo.obj> <out.png>
+The inputs are the light atlas's skin and skeleton layers, sampled denser than
+the landing page uses them (70,000 and 140,000 points), from the same build.
+make_art.py calls render(); on its own:
+
+    python vitruvian_xray.py <skin.obj> <skeleton.obj> <out.png>
 """
 import math
 import pathlib
@@ -19,31 +25,42 @@ W, H = 1280, 640
 SS = 2  # supersampling
 UNIT = 430  # pixels per figure height
 CX, GROUND = W / 2, 594
+NAVEL = 0.6  # the circle's centre, as a fraction of height: its radius reaches the ground
 
-# Joints and proportions, as in the point cloud's generator, in units of height.
-NAVEL = 0.607
-CIRCLE_R = NAVEL
-SHOULDER = (0.095, 0.83)
-ARM_LENGTH = 0.5 - SHOULDER[0]
-ELBOW_TO_FINGERTIP = 0.25
-HAND_LENGTH = 0.1
-HIP = (0.068, 0.5)
-KNEE_HEIGHT = 0.27
-ANKLE_HEIGHT = 0.045
-FOOT_LENGTH = 1 / 7
-
-
-def norm(v):
-    length = math.hypot(*v)
-    return (v[0] / length, v[1] / length)
+JOINTS = (
+    "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
+    "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+    "RightShoulder", "RightArm", "RightForeArm", "RightHand",
+    "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+    "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase",
+)
+# The rig's rest positions of the shoulder and hip joints (x, y), in units of height.
+PIVOTS = {"LeftArm": (0.1057, 0.7739), "RightArm": (-0.1069, 0.7743), "LeftUpLeg": (0.0477, 0.49), "RightUpLeg": (-0.0481, 0.49)}
+ARM = {"Left": ("LeftArm", "LeftForeArm", "LeftHand"), "Right": ("RightArm", "RightForeArm", "RightHand")}
+LEG = {"Left": ("LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"), "Right": ("RightUpLeg", "RightLeg", "RightFoot", "RightToeBase")}
 
 
-def add(a, b, k=1.0):
-    return (a[0] + b[0] * k, a[1] + b[1] * k)
+def load(path: pathlib.Path):
+    """A labelled point cloud: an (n, 2) array of x, y and each point's bone."""
+    points, labels, group = [], [], "Hips"
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("g "):
+            group = line[2:].strip()
+        elif line.startswith("v "):
+            x, y, _ = line.split()[1:4]
+            points.append((float(x), float(y)))
+            labels.append(group)
+    return np.array(points), np.array(labels)
+
+
+def rotate(points, pivot, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    p = points - pivot
+    return np.stack([p[:, 0] * c - p[:, 1] * s, p[:, 0] * s + p[:, 1] * c], axis=1) + pivot
 
 
 def bisect(low, high, f):
-    for _ in range(60):
+    for _ in range(50):
         mid = (low + high) / 2
         if f(mid) < 0:
             low = mid
@@ -52,274 +69,146 @@ def bisect(low, high, f):
     return (low + high) / 2
 
 
-def from_centre(p):
-    return math.hypot(p[0], p[1] - NAVEL)
+def from_centre(points):
+    return np.hypot(points[:, 0], points[:, 1] - NAVEL)
 
 
-def raised_arm():
-    slope = bisect(0, 1, lambda rise: from_centre(add(SHOULDER, norm((1, rise)), ARM_LENGTH)) - CIRCLE_R)
-    return norm((1, slope))
+class Pose:
+    """The angles that put the limbs in Leonardo's two positions, found once from the skin.
+
+    A real body's arm span falls a little short of its height, so its fingertips can't reach a
+    circle on the navel the way Leonardo's ideal ones do. The raised arms therefore go up until
+    the hands are level with the crown, as in the drawing; the spread legs open to 30 degrees from
+    vertical (the equilateral gap Vitruvius describes), and the circle is drawn through their soles.
+    """
+
+    def __init__(self, skin, labels):
+        self.level, self.raised, self.spread = {}, {}, {}
+        crown = skin[labels == "Head"][:, 1].max()
+        reach = 0.0
+        for side, sign in (("Left", 1), ("Right", -1)):
+            pivot = np.array(PIVOTS[f"{side}Arm"])
+            arm = skin[np.isin(labels, ARM[side])]
+            hand = skin[labels == f"{side}Hand"].mean(axis=0) - pivot
+            level = (0.0 if sign > 0 else math.pi) - math.atan2(hand[1], hand[0])
+            self.level[side] = level
+            up = lambda extra: rotate(arm, pivot, level + sign * extra)[:, 1].max() - crown
+            self.raised[side] = level + sign * bisect(0.0, 1.4, up)
+            hip = np.array(PIVOTS[f"{side}UpLeg"])
+            leg = skin[np.isin(labels, LEG[side])]
+            ankle = skin[labels == f"{side}Foot"].mean(axis=0) - hip
+            out = math.atan2(ankle[0] * sign, -ankle[1])  # how far the leg already leans out
+            self.spread[side] = sign * (math.radians(30) - out)
+            reach = max(reach, from_centre(rotate(leg, hip, self.spread[side])).max())
+        self.radius = reach
+
+    def apply(self, points, labels, which):
+        """`which` is "first" (level arms, standing legs) or "second" (raised arms, spread legs).
+        The trunk belongs to the first; the second holds only its limbs."""
+        out = []
+        trunk = np.ones(len(points), bool)
+        for side in ("Left", "Right"):
+            arm = np.isin(labels, ARM[side])
+            leg = np.isin(labels, LEG[side])
+            trunk &= ~arm & ~leg
+            arm_angle = self.level[side] if which == "first" else self.raised[side]
+            out.append(rotate(points[arm], np.array(PIVOTS[f"{side}Arm"]), arm_angle))
+            if which == "second":
+                out.append(rotate(points[leg], np.array(PIVOTS[f"{side}UpLeg"]), self.spread[side]))
+            else:
+                out.append(points[leg])
+        if which == "first":
+            out.append(points[trunk])
+        return np.concatenate(out)
 
 
-def spread_sole():
-    groin = (0, HIP[1])
-    d = (0.5, -math.sqrt(3) / 2)
-    reach = bisect(0, 1, lambda r: from_centre(add(groin, d, r)) - CIRCLE_R)
-    return add(groin, d, reach)
+def splat(points, w, h):
+    grid = np.zeros((h, w))
+    xs = ((CX + points[:, 0] * UNIT) * SS).astype(int)
+    ys = ((GROUND - points[:, 1] * UNIT) * SS).astype(int)
+    keep = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+    np.add.at(grid, (ys[keep], xs[keep]), 1.0)
+    return grid
+
+
+def box_blur(a, r):
+    k = 2 * r + 1
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (r + 1, r)
+        c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
+        a = (c[k:] - c[:-k]) / k if axis == 0 else (c[:, k:] - c[:, :-k]) / k
+    return a
+
+
+def blur(a, sigma):
+    """Gaussian blur, approximated by three box blurs."""
+    r = max(1, int(round(math.sqrt(4 * sigma * sigma + 1) / 2)))
+    for _ in range(3):
+        a = box_blur(a, r)
+    return a
 
 
 def px(p):
     return ((CX + p[0] * UNIT) * SS, (GROUND - p[1] * UNIT) * SS)
 
 
-class Bones:
-    """A grayscale mask of the skeleton, drawn in figure units."""
-
-    def __init__(self):
-        self.image = Image.new("L", (W * SS, H * SS), 0)
-        self.draw = ImageDraw.Draw(self.image)
-
-    def u(self, value):
-        return value * UNIT * SS
-
-    def line(self, points, width, value=255):
-        pts = [px(p) for p in points]
-        self.draw.line(pts, fill=value, width=max(1, round(self.u(width))), joint="curve")
-        r = self.u(width) / 2
-        for x, y in (pts[0], pts[-1]):
-            self.draw.ellipse((x - r, y - r, x + r, y + r), fill=value)
-
-    def ellipse(self, centre, rx, ry, fill=None, outline=None, width=0.0):
-        x, y = px(centre)
-        box = (x - self.u(rx), y - self.u(ry), x + self.u(rx), y + self.u(ry))
-        self.draw.ellipse(box, fill=fill, outline=outline, width=max(1, round(self.u(width))) if outline is not None else 0)
-
-    def polygon(self, points, fill=None, outline=None, width=0.0):
-        pts = [px(p) for p in points]
-        self.draw.polygon(pts, fill=fill, outline=outline, width=max(1, round(self.u(width))) if outline is not None else 1)
-
-    def bone(self, a, b, width, knob=1.0):
-        """A long bone: bright cortex, a darker marrow line, knobbed ends."""
-        self.line([a, b], width, 235)
-        for end in (a, b):
-            self.ellipse(end, width * 0.72 * knob, width * 0.72 * knob, fill=245)
-        d = (b[0] - a[0], b[1] - a[1])
-        self.line([add(a, d, 0.18), add(a, d, 0.82)], width * 0.38, 120)
-
-
-def arm(bones, side, direction):
-    s = (SHOULDER[0] * side, SHOULDER[1])
-    along = (direction[0] * side, direction[1])
-    perp = (-along[1], along[0])
-    elbow = add(s, along, ARM_LENGTH - ELBOW_TO_FINGERTIP)
-    wrist = add(s, along, ARM_LENGTH - HAND_LENGTH)
-    bones.ellipse(s, 0.016, 0.016, fill=235)
-    bones.bone(s, elbow, 0.013)
-    for offset, width in ((0.0058, 0.0072), (-0.0058, 0.0064)):
-        bones.bone(add(elbow, perp, offset), add(wrist, perp, offset * 0.8), width, knob=0.9)
-    carpus = add(wrist, along, 0.012)
-    for i, o in enumerate((-0.008, 0.0, 0.008)):
-        bones.ellipse(add(add(carpus, perp, o), along, 0.004 * (i % 2)), 0.0055, 0.0055, fill=215)
-    # Four fingers fanned a little, and a thumb set off to the side.
-    for k, offset in enumerate((-0.012, -0.004, 0.004, 0.012)):
-        spread = offset * 1.6
-        base = add(add(wrist, along, 0.022), perp, offset)
-        length = (0.072, 0.08, 0.077, 0.066)[k]
-        mid = add(add(base, along, length * 0.45), perp, spread * 0.35)
-        tip = add(add(base, along, length), perp, spread)
-        bones.line([base, mid, tip], 0.0042, 225)
-        for joint in (mid, add(add(base, along, length * 0.75), perp, spread * 0.7)):
-            bones.ellipse(joint, 0.0032, 0.0032, fill=250)
-    thumb_dir = norm(add(along, perp, 0.9 * side if side > 0 else 0.9 * side))
-    thumb_base = add(add(wrist, along, 0.012), perp, 0.016 * side)
-    bones.line([thumb_base, add(thumb_base, thumb_dir, 0.03), add(thumb_base, thumb_dir, 0.05)], 0.0045, 225)
-
-
-def leg(bones, side, sole, forward):
-    hip = (HIP[0] * side, HIP[1])
-    sole = (sole[0] * side, sole[1])
-    down = norm((sole[0] - hip[0], sole[1] - hip[1]))
-    leg_length = math.hypot(sole[0] - hip[0], sole[1] - hip[1])
-    ankle = add(sole, down, -ANKLE_HEIGHT)
-    knee = add(hip, down, (HIP[1] - KNEE_HEIGHT) / HIP[1] * leg_length)
-    perp = (-down[1], down[0])
-    out = side * (1 if perp[0] * side > 0 else -1)
-    # Femur: head in the hip socket, the greater trochanter outside it.
-    bones.ellipse(hip, 0.017, 0.017, fill=240)
-    bones.ellipse(add(add(hip, perp, 0.024 * out), down, 0.012), 0.011, 0.011, fill=225)
-    bones.bone(add(hip, perp, 0.012 * out), add(knee, down, -0.01), 0.017)
-    for o in (-0.011, 0.011):
-        bones.ellipse(add(add(knee, perp, o), down, -0.012), 0.011, 0.01, fill=235)
-    bones.ellipse(add(knee, down, -0.004), 0.0095, 0.012, fill=255)  # kneecap
-    bones.bone(add(add(knee, down, 0.012), perp, -0.003 * out), ankle, 0.0145)
-    bones.bone(add(add(knee, down, 0.02), perp, 0.014 * out), add(ankle, perp, 0.011 * out), 0.0058, knob=0.9)
-    # The foot, seen from the front: its length shortens with how far it turns toward us.
-    fx, fy, fz = forward
-    along3 = (fx * side, fy, fz)
-    seen = math.hypot(along3[0], along3[1])
-    fdir = (along3[0] / seen, along3[1] / seen) if seen > 1e-6 else (side, 0)
-    flen = FOOT_LENGTH * seen
-    fperp = (-fdir[1], fdir[0])
-    heel = add(ankle, down, 0.022)
-    bones.ellipse(heel, 0.015, 0.013, fill=225)
-    for o in (-0.008, -0.004, 0.0, 0.004, 0.008):
-        base = add(add(heel, fdir, flen * 0.25), fperp, o * 0.6)
-        tip = add(add(heel, fdir, flen * (0.92 - abs(o) * 6)), fperp, o * 1.4)
-        bones.line([base, tip], 0.0045, 220)
-
-
-def trunk(bones):
-    # Skull: cranium, jaw, eye sockets, nose, teeth.
-    bones.ellipse((0, 0.952), 0.041, 0.047, fill=150, outline=250, width=0.004)
-    jaw = [(-0.031, 0.93), (-0.027, 0.903), (-0.013, 0.887), (0, 0.885), (0.013, 0.887), (0.027, 0.903), (0.031, 0.93)]
-    bones.polygon(jaw, fill=120, outline=235, width=0.0032)
-    for x in (-0.0155, 0.0155):
-        bones.ellipse((x, 0.94), 0.0105, 0.009, fill=12, outline=210, width=0.0024)
-    bones.polygon([(0, 0.931), (-0.0065, 0.913), (0.0065, 0.913)], fill=16)
-    bones.line([(-0.015, 0.9), (0.015, 0.9)], 0.0022, 215)
-    for i in range(-3, 4):
-        bones.line([(i * 0.0045, 0.904), (i * 0.0045, 0.896)], 0.0012, 60)
-    # Spine: neck, back and loin, widening downward, then the sacrum.
-    for i in range(7):
-        y = 0.876 - i * 0.0068
-        bones.draw.rounded_rectangle(
-            (*px((-0.0075, y + 0.0025)), *px((0.0075, y - 0.0025))), radius=bones.u(0.002), fill=215
-        )
-    y = 0.828
-    for i in range(17):
-        half = 0.0075 + 0.0045 * i / 16
-        height = 0.0105 + 0.0035 * i / 16
-        bones.draw.rounded_rectangle(
-            (*px((-half, y)), *px((half, y - height))), radius=bones.u(0.0025), fill=228
-        )
-        y -= height + 0.0042
-    bones.polygon([(-0.025, 0.548), (0.025, 0.548), (0.006, 0.497), (-0.006, 0.497)], fill=150, outline=235, width=0.0035)
-    # Shoulder blades, behind the ribs.
-    for s in (-1, 1):
-        bones.polygon([(0.032 * s, 0.81), (0.088 * s, 0.808), (0.062 * s, 0.722)], fill=55, outline=130, width=0.003)
-    # Ribs: twelve pairs, arching out from the spine and back in to the breastbone.
-    for i in range(12):
-        y0 = 0.806 - i * 0.0128
-        reach = 0.088 * math.sqrt(max(0.0, 1 - ((y0 - 0.735) / 0.11) ** 2))
-        floating = i >= 10
-        steps = 22
-        end = 0.55 if floating else 0.92
-        for s in (-1, 1):
-            pts = []
-            for k in range(steps + 1):
-                u = end * k / steps
-                x = s * (0.011 + (reach - 0.011) * math.sin(math.pi * u))
-                y = y0 + 0.01 * math.sin(math.pi * u * 0.5) - 0.068 * u ** 1.5
-                pts.append((x, y))
-            bones.line(pts, 0.0048, 232)
-    bones.draw.rounded_rectangle((*px((-0.0085, 0.806)), *px((0.0085, 0.708))), radius=bones.u(0.004), fill=205)
-    for s in (-1, 1):  # collarbones
-        bones.line([(0.01 * s, 0.808), (0.05 * s, 0.803), (0.093 * s, 0.82)], 0.0062, 240)
-    # Pelvis: the two hip bones, their openings, and the hip sockets.
-    for s in (-1, 1):
-        hipbone = [(0.018, 0.552), (0.05, 0.579), (0.086, 0.573), (0.099, 0.548), (0.09, 0.521), (0.082, 0.505),
-                   (0.07, 0.484), (0.05, 0.461), (0.022, 0.457), (0.006, 0.468), (0.008, 0.49), (0.022, 0.5), (0.027, 0.526)]
-        bones.polygon([(x * s, y) for x, y in hipbone], fill=105, outline=238, width=0.0042)
-        bones.ellipse((0.042 * s, 0.477), 0.013, 0.0105, fill=14, outline=190, width=0.0026)
-        bones.ellipse((HIP[0] * s, HIP[1]), 0.019, 0.019, outline=240, width=0.003)
-
-
-def box_blur(a, r):
-    if r < 1:
-        return a
-    k = 2 * r + 1
-    for axis in (0, 1):
-        pad = [(0, 0), (0, 0)]
-        pad[axis] = (r + 1, r)
-        c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
-        if axis == 0:
-            a = (c[k:] - c[:-k]) / k
-        else:
-            a = (c[:, k:] - c[:, :-k]) / k
-    return a
-
-
-def blur(a, sigma):
-    """Gaussian blur, approximated by three box blurs."""
-    r = max(1, int(round(math.sqrt(12 * sigma * sigma / 3 + 1) / 2)))
-    for _ in range(3):
-        a = box_blur(a, r)
-    return a
-
-
-def render(obj_path: pathlib.Path) -> Image.Image:
+def render(skin_path: pathlib.Path, skeleton_path: pathlib.Path, look: dict | None = None) -> Image.Image:
+    look = {**LOOK, **(look or {})}
     w, h = W * SS, H * SS
-    pts = np.array(
-        [[float(v) for v in line.split()[1:3]] for line in obj_path.read_text(encoding="utf-8").splitlines() if line.startswith("v ")]
-    )
-    xs = (CX + pts[:, 0] * UNIT) * SS
-    ys = (GROUND - pts[:, 1] * UNIT) * SS
-    dots = np.zeros((h, w))
-    np.add.at(dots, (np.clip(ys.astype(int), 0, h - 1), np.clip(xs.astype(int), 0, w - 1)), 1.0)
-    shell = blur(dots, 5)
-    shell = 1 - np.exp(-shell * 5)
-    halo = blur(shell, 24)
-    specks = blur(dots, 0.9)
+    skin, skin_labels = load(skin_path)
+    bones, bone_labels = load(skeleton_path)
+    pose = Pose(skin, skin_labels)
+    layers = {}
+    for which, weight in (("first", 1.0), ("second", look["second"])):
+        s = splat(pose.apply(skin, skin_labels, which), w, h)
+        b = splat(pose.apply(bones, bone_labels, which), w, h)
+        layers[which] = (s * weight, b * weight)
+    skin_density = layers["first"][0] + layers["second"][0]
+    bone_density = np.maximum(layers["first"][1], layers["second"][1])
 
-    # Leonardo's construction: the circle on the navel, the square, and a tick each eighth of the height.
+    # Skin: a translucent shell, brightest where the surface turns away (the X-ray rim).
+    shell = 1 - np.exp(-blur(skin_density, look["skin_blur"]) * look["skin_gain"])
+    halo = blur(shell, 22)
+    # Bones: dense where the surface is seen edge-on, so the cortex reads brighter than the marrow.
+    core = 1 - np.exp(-blur(bone_density, look["bone_blur"]) * look["bone_gain"])
+    near, far = blur(core, 5), blur(core, 20)
+
     guide = Image.new("L", (w, h), 0)
     g = ImageDraw.Draw(guide)
     cx, cy = px((0, NAVEL))
-    r = CIRCLE_R * UNIT * SS
+    r = pose.radius * UNIT * SS
     g.ellipse((cx - r, cy - r, cx + r, cy + r), outline=255, width=2 * SS)
     g.rectangle((*px((-0.5, 1.0)), *px((0.5, 0.0))), outline=255, width=2 * SS)
     for i in range(1, 8):
-        y = i / 8
         for x0, x1 in ((-0.5, -0.47), (0.5, 0.47)):
-            g.line((*px((x0, y)), *px((x1, y))), fill=255, width=2 * SS)
+            g.line((*px((x0, i / 8)), *px((x1, i / 8))), fill=255, width=2 * SS)
     guide = np.asarray(guide, dtype=float) / 255
     guide_glow = blur(guide, 7)
-
-    bones = Bones()
-    trunk(bones)
-    level, raised = (1, 0), raised_arm()
-    standing, spread = (HIP[0] * 0.7, 0), spread_sole()
-    standing_foot = (0.85, 0, 0.5)
-    radial = norm((spread[0], spread[1] - NAVEL))
-    spread_foot = (-radial[1], radial[0], 0.45)
-    second = Bones()
-    for s in (1, -1):
-        arm(bones, s, level)
-        leg(bones, s, standing, standing_foot)
-        arm(second, s, raised)
-        leg(second, s, spread, spread_foot)
-    mask = np.maximum(np.asarray(bones.image, dtype=float), np.asarray(second.image, dtype=float) * 0.72) / 255
-    glow_near = blur(mask, 5)
-    glow_far = blur(mask, 22)
 
     yy, xx = np.mgrid[0:h, 0:w]
     r2 = ((xx - CX * SS) / (w * 0.42)) ** 2 + ((yy - (GROUND - NAVEL * UNIT) * SS) / (h * 0.62)) ** 2
     backdrop = np.exp(-r2 * 1.6)
 
-    def colour(rgb):
+    def c(rgb):
         return np.array(rgb, dtype=float).reshape(1, 1, 3)
 
-    img = colour((0.027, 0.031, 0.039)) + backdrop[..., None] * colour((0.02, 0.055, 0.11))
-    img = img + guide[..., None] * colour((0.18, 0.89, 0.9)) * 0.34
-    img = img + guide_glow[..., None] * colour((0.18, 0.89, 0.9)) * 0.22
-    heart = np.zeros((h, w))
-    hx, hy = px((-0.014, 0.738))
-    heart[int(hy), int(hx)] = 1.0
-    heart = blur(heart, 16)
-    heart = heart / heart.max()
-    img = img + halo[..., None] * colour((0.05, 0.22, 0.6)) * 1.5
-    img = img + shell[..., None] * colour((0.12, 0.48, 1.0)) * 0.95
-    img = img + heart[..., None] * colour((1.0, 0.12, 0.18)) * 0.55
-    img = img + np.clip(specks, 0, 1.5)[..., None] * colour((0.45, 0.82, 1.0)) * 0.7
-    img = img + glow_far[..., None] * colour((0.95, 0.26, 0.08)) * 0.7
-    img = img + glow_near[..., None] * colour((1.0, 0.52, 0.18)) * 0.55
-    img = img + mask[..., None] * colour((1.0, 0.86, 0.62)) * 0.72
-    img = 1 - np.exp(-img * 1.15)
-    out = Image.fromarray(np.clip(img * 255, 0, 255).astype(np.uint8), "RGB")
-    return finish(out.resize((W, H), Image.LANCZOS))
+    img = c((0.027, 0.031, 0.039)) + backdrop[..., None] * c((0.02, 0.055, 0.11))
+    img = img + guide[..., None] * c((0.18, 0.89, 0.9)) * 0.3 + guide_glow[..., None] * c((0.18, 0.89, 0.9)) * 0.2
+    img = img + halo[..., None] * c((0.05, 0.22, 0.6)) * look["halo"]
+    img = img + shell[..., None] * c((0.14, 0.5, 1.0)) * look["shell"]
+    img = img + far[..., None] * c((0.95, 0.26, 0.08)) * look["far"]
+    img = img + near[..., None] * c((1.0, 0.52, 0.18)) * look["near"]
+    img = img + core[..., None] * c((1.0, 0.87, 0.66)) * look["core"]
+    img = 1 - np.exp(-img * look["exposure"])
+    out = Image.fromarray(np.clip(img * 255, 0, 255).astype(np.uint8), "RGB").resize((W, H), Image.LANCZOS)
+    return finish(out, pose, skin, skin_labels)
 
 
-LIME, CYAN_TEXT, TEXT, DIM = (200, 240, 0), (45, 226, 230), (212, 215, 221), (110, 116, 126)
+LOOK = {"second": 0.72, "skin_blur": 2.2, "skin_gain": 0.9, "bone_blur": 1.0, "bone_gain": 0.22,
+        "halo": 1.3, "shell": 0.85, "far": 0.55, "near": 0.48, "core": 0.8, "exposure": 1.1}
+
+LIME, TEXT, DIM = (200, 240, 0), (212, 215, 221), (110, 116, 126)
 
 
 def fpx(p):
@@ -335,40 +224,43 @@ def mono(size, bold=False):
     return ImageFont.load_default()
 
 
-def finish(image: Image.Image) -> Image.Image:
-    """Callouts for Vitruvius's proportions, the corner labels, the frame and its rounded corners."""
+def finish(image: Image.Image, pose: Pose, skin, labels) -> Image.Image:
+    """Callouts for the proportions, the corner labels, the frame and its rounded corners."""
     image = image.convert("RGBA")
     over = Image.new("RGBA", image.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
     name_font, value_font = mono(13, bold=True), mono(13)
-    lime = LIME + (235,)
-    line = LIME + (175,)
+    lime, line = LIME + (235,), LIME + (175,)
 
     def callout(label, value, slot, target, elbow=False):
         lx, ly = fpx(slot)
         tx, ty = fpx(target)
-        right = lx > tx
-        ring = 7
+        right, ring = lx > tx, 7
         if elbow:
-            end_y = ty - ring if ly < ty else ty + ring
-            d.line([(lx, ly), (tx, ly), (tx, end_y)], fill=line, width=1)
+            d.line([(lx, ly), (tx, ly), (tx, ty - ring if ly < ty else ty + ring)], fill=line, width=1)
         else:
             d.line([(lx, ly), (tx + (ring if right else -ring), ly)], fill=line, width=1)
         d.ellipse((tx - ring, ty - ring, tx + ring, ty + ring), outline=lime, width=1)
         d.ellipse((tx - 2.2, ty - 2.2, tx + 2.2, ty + 2.2), fill=lime)
         d.ellipse((lx - 2.2, ly - 2.2, lx + 2.2, ly + 2.2), fill=lime)
-        anchor_x = lx + 9 if right else lx - 9
-        d.text((anchor_x, ly - 4), label, font=name_font, fill=lime, anchor="ls" if right else "rs")
-        d.text((anchor_x, ly + 15), value, font=value_font, fill=TEXT + (235,), anchor="ls" if right else "rs")
+        ax = lx + 9 if right else lx - 9
+        d.text((ax, ly - 4), label, font=name_font, fill=lime, anchor="ls" if right else "rs")
+        d.text((ax, ly + 15), value, font=value_font, fill=TEXT + (235,), anchor="ls" if right else "rs")
 
-    sole = spread_sole()
-    callout("HEAD", "one eighth of the height", (-0.74, 1.075), (0, 1.0), elbow=True)
+    level = pose.apply(skin, labels, "first")
+    second = pose.apply(skin, labels, "second")
+    crown = level[np.argmax(level[:, 1])]
+    tip = level[np.argmax(level[:, 0])]  # the figure's left hand, on the viewer's right
+    right_side = second[second[:, 0] > 0.05]
+    sole = right_side[np.argmin(right_side[:, 1] + 0.0 * right_side[:, 0])]
+    callout("HEAD", "one eighth of the height", (-0.74, 1.075), (crown[0], crown[1]), elbow=True)
     callout("NAVEL", "centre of the circle", (-0.74, NAVEL), (0, NAVEL))
-    callout("ARM SPAN", "equal to the height", (0.74, 0.83), (0.5, 0.83))
-    callout("STANCE", "feet on the circle", (0.74, 0.2), (sole[0] + 0.03, sole[1] + 0.012), elbow=True)
+    callout("ARM SPAN", "close to the height", (0.74, tip[1]), (tip[0], tip[1]))
+    callout("STANCE", "feet on the circle", (0.74, 0.2), (sole[0], sole[1] + 0.012), elbow=True)
 
     d.text((24, 30), "// VITRUVIAN.XRAY", font=mono(13), fill=lime, anchor="ls")
-    d.text((W - 24, H - 20), "PROPORTIONS AFTER LEONARDO DA VINCI, C. 1490 · ILLUSTRATIVE", font=mono(11), fill=DIM + (255,), anchor="rs")
+    d.text((W - 24, H - 34), "PROPORTIONS AFTER LEONARDO DA VINCI, C. 1490 · ILLUSTRATIVE", font=mono(11), fill=DIM + (255,), anchor="rs")
+    d.text((W - 24, H - 18), "BODY: BRIANJ.SEELY'S ANATOMY SERIES, CC BY 4.0, RE-POSED", font=mono(11), fill=DIM + (255,), anchor="rs")
     d.rounded_rectangle((0, 0, W - 1, H - 1), radius=14, outline=LIME + (90,), width=1)
     image = Image.alpha_composite(image, over)
     corners = Image.new("L", image.size, 0)
@@ -378,9 +270,9 @@ def finish(image: Image.Image) -> Image.Image:
 
 
 def main():
-    image = render(pathlib.Path(sys.argv[1]))
-    image.save(sys.argv[2], optimize=True)
-    print("wrote", sys.argv[2], image.size)
+    image = render(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    image.save(sys.argv[3], optimize=True)
+    print("wrote", sys.argv[3], image.size)
 
 
 if __name__ == "__main__":

@@ -32,11 +32,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+## The X-ray Vitruvian Man: brianj.seely's anatomy series (CC BY 4.0)
+
+`vitruvian-xray.png` is made from two models in brianj.seely's anatomy series
+(https://sketchfab.com/brianj.seely), each licensed under Creative Commons
+Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/):
+
+- "Skeletal System" by brianj.seely, the bones:
+  https://sketchfab.com/3d-models/skeletal-system-a16faac00e9944f7a80ed390844e221f
+- "Digestive System" by brianj.seely, whose body shell is the skin:
+  https://sketchfab.com/3d-models/digestive-system-2412d3f9bf17412db96b0718931a4efe
+
+Changes: each surface was sampled into points (as for the landing page's
+"Light atlas" hero model, more densely), the points were re-posed into
+Leonardo da Vinci's Vitruvian Man (arms level and raised, legs together and
+spread) by turning the limbs about the shoulders and hips, and the result was
+drawn as an X-ray: the skin as a translucent shell, the bones glowing. The
+circle, square and proportion callouts follow Leonardo's drawing (c. 1490,
+public domain) and are illustrative. No mesh, texture or material is
+redistributed. Drawn by `vitruvian_xray.py`.
+
 ## Everything else
 
 - `lab-home.png` and `lab-ai.png` are screenshots of exepert.com.
-- `vitruvian-xray.png` draws EXEPERT's own Vitruvian Man point cloud, generated
-  from simple solids after Leonardo da Vinci's drawing (c. 1490, public domain),
-  with an original skeleton drawn on its joints (`vitruvian_xray.py`).
 - The pixel characters in the exepert-lanes and exepert-runner banners are
   original.

@@ -44,7 +44,7 @@ brain respond to what you say.
 ### `// crew`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/vitruvian-xray.png" width="100%" alt="The Vitruvian Man as an X-ray: a glowing skeleton inside a translucent blue body, in both of Leonardo's arm and leg positions, within the circle and square, with callouts for the head, navel, arm span and stance.">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/vitruvian-xray.png" width="100%" alt="The Vitruvian Man as an X-ray: a realistic skeleton glowing inside a translucent blue body, in both of Leonardo's arm and leg positions, within the circle and square, with callouts for the head, navel, arm span and stance. Re-posed from brianj.seely's anatomy series (CC BY 4.0).">
 </p>
 
 ### `// jack in`
@@ -54,4 +54,4 @@ brain respond to what you say.
 - Found a security problem? Report it privately, as [SECURITY.md](https://github.com/exepert-ai/.github/blob/main/SECURITY.md) explains, never in a public issue.
 
 <p align="center"><sub><code>EXEPERT.EXE // MIT-LICENSED // HELLO@EXEPERT.COM</code></sub></p>
-<p align="center"><sub>Banner brain: the point cloud from <a href="https://github.com/nxxcxx/Neural-Network">nxxcxx/Neural-Network</a> (MIT), as on exepert.com. <a href="https://github.com/exepert-ai/.github/blob/main/profile/assets/CREDITS.md">Credits</a>.</sub></p>
+<p align="center"><sub>Banner brain: the point cloud from <a href="https://github.com/nxxcxx/Neural-Network">nxxcxx/Neural-Network</a> (MIT), as on exepert.com. X-ray Vitruvian Man: re-posed from <a href="https://sketchfab.com/brianj.seely">brianj.seely</a>'s <a href="https://sketchfab.com/3d-models/skeletal-system-a16faac00e9944f7a80ed390844e221f">Skeletal System</a> and <a href="https://sketchfab.com/3d-models/digestive-system-2412d3f9bf17412db96b0718931a4efe">Digestive System</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). <a href="https://github.com/exepert-ai/.github/blob/main/profile/assets/CREDITS.md">Credits</a>.</sub></p>

@@ -9,7 +9,7 @@ the AI Lab demo from it and frames them.
 
 The banner's brain is the point cloud EXEPERT's particle brain is built from:
 models/brain_vertex_low.obj from https://github.com/nxxcxx/Neural-Network
-(MIT; see CREDITS.md). It turns 360 degrees every 24 seconds, with callouts
+(MIT; see CREDITS.md). It turns 360 degrees every 36 seconds, with callouts
 for its regions. vitruvian_xray.py draws the X-ray Vitruvian Man from the
 light atlas (brianj.seely's anatomy series, CC BY 4.0; see CREDITS.md):
 the folder given holds pose.json and skeleton.obj (from
@@ -53,7 +53,7 @@ def png_data_uri(image: Image.Image) -> str:
 # The banner
 
 
-SPIN_SECONDS = 24  # one full turn
+SPIN_SECONDS = 36  # one full turn: slow enough that the browser's uneven redraws stay small
 ORBIT_STOPS = 24  # keyframes per turn, eased between (see orbit_keyframes)
 BANDS = 240  # dots turn in bands of equal angle around the spin axis (1.5 degrees each)
 TIERS = tuple((colour, size) for colour in ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff") for size in (2.2, 3.2))

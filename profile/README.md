@@ -1,0 +1,29 @@
+# EXEPERT AI
+
+EXEPERT AI is an independent AI research lab working on human-computer
+interaction: helping people and agents work together, and understand each
+other.
+
+We build [EXEPERT](https://www.exepert.com/), and we open-source the parts other
+developers can use too.
+
+## Projects
+
+| Project | What it is | Status |
+|---|---|---|
+| [exepert-lanes](https://github.com/exepert-ai/exepert-lanes) | See what your coding agents are doing, live: one event stream from Claude Code, Codex and ILMUcode sessions. Rust library and CLI. | 0.1 |
+| exepert-env | A Gymnasium adapter for EXEPERT's deterministic research environments. Python. | Coming soon |
+| exepert-brain-sim | The META Brain neural simulation in Rust and WebAssembly, with a small viewer. | Coming soon |
+
+## Contributing
+
+Issues and pull requests are welcome in every repo. Read the
+[contributing guide](https://github.com/exepert-ai/.github/blob/main/CONTRIBUTING.md)
+and sign off your commits (`git commit -s`).
+
+## Elsewhere
+
+- Website: [exepert.com](https://www.exepert.com/)
+- App: [app.exepert.com](https://app.exepert.com/)
+- X: [@exepert_ai](https://x.com/exepert_ai)
+- Email: hello@exepert.com

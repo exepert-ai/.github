@@ -1,0 +1,29 @@
+name: New adapter or environment
+description: Propose support for another agent (exepert-lanes) or a new research environment (exepert-env).
+labels: [adapter]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Please read the repository's guide first (for exepert-lanes: docs/adding-an-adapter.md).
+        Never attach real session files: describe the format, or write a small synthetic sample by hand.
+  - type: input
+    id: name
+    attributes:
+      label: Agent or environment
+      description: Its name and a link to it.
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: Where its data lives and what it looks like
+      description: Folders, file names or database, the record format, and how it grows while it runs. Name the files that hold credentials or settings, so they are never read.
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to build this myself.

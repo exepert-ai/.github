@@ -44,10 +44,12 @@ Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/):
   https://sketchfab.com/3d-models/digestive-system-2412d3f9bf17412db96b0718931a4efe
 
 Changes: each surface was sampled into points (as for the landing page's
-"Light atlas" hero model, more densely), the points were re-posed into
+"Light atlas" hero model, more densely). The body shell was posed as a mesh
+in Blender, rigged with weights smoothed across the shoulders and hips, into
 Leonardo da Vinci's Vitruvian Man (arms level and raised, legs together and
-spread) by turning the limbs about the shoulders and hips, and the result was
-drawn as an X-ray: the skin as a translucent shell, the bones glowing. The
+spread, the shoulder girdle lifted), and its two poses were merged into one
+surface (`vitruvian_body.py`). The bones were turned with the same joints.
+Both were drawn as an X-ray: the skin as a translucent shell, the bones glowing. The
 circle, square and proportion callouts follow Leonardo's drawing (c. 1490,
 public domain) and are illustrative. No mesh, texture or material is
 redistributed. Drawn by `vitruvian_xray.py`.

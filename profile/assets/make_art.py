@@ -1,6 +1,6 @@
 """Builds the org profile's pictures in this folder.
 
-    python make_art.py <landing-page capture.png> <brain_vertex_low.obj> <light atlas folder>
+    python make_art.py <landing-page capture.png> <brain_vertex_low.obj> <vitruvian folder>
     python make_art.py banners <exepert-lanes docs/media> <exepert-runner docs/media>
 
 The capture is a 1440x1500 screenshot of https://www.exepert.com/ taken
@@ -11,8 +11,10 @@ The banner's brain is the point cloud EXEPERT's particle brain is built from:
 models/brain_vertex_low.obj from https://github.com/nxxcxx/Neural-Network
 (MIT; see CREDITS.md). It turns 360 degrees every 24 seconds, with callouts
 for its regions. vitruvian_xray.py draws the X-ray Vitruvian Man from the
-light atlas's skin.obj and skeleton.obj in the folder given (brianj.seely's
-anatomy series, CC BY 4.0; see CREDITS.md), re-posed. The pixel characters
+light atlas (brianj.seely's anatomy series, CC BY 4.0; see CREDITS.md):
+the folder given holds skin-posed.obj (the body, posed and merged by
+vitruvian_body.py in Blender), skeleton.obj and pose.json (from
+`vitruvian_xray.py pose`); vitruvian_xray.py lists the steps. The pixel characters
 in the repo banners are drawn from the grids below: original characters.
 
 Needs Pillow and NumPy.
@@ -433,8 +435,9 @@ def main() -> None:
     sys.path.insert(0, str(HERE))
     from vitruvian_xray import render as vitruvian_xray
 
-    atlas = pathlib.Path(sys.argv[3])
-    vitruvian_xray(atlas / "skin.obj", atlas / "skeleton.obj").save(HERE / "vitruvian-xray.png", optimize=True)
+    folder = pathlib.Path(sys.argv[3])
+    picture = vitruvian_xray(folder / "skin-posed.obj", folder / "skeleton.obj", folder / "pose.json")
+    picture.save(HERE / "vitruvian-xray.png", optimize=True)
     (HERE / "runner-card.svg").write_text(runner_card_svg(), encoding="utf-8")
     hero = capture.crop((378, 22, 1303, 372))
     framed(hero, "EXEPERT.COM", 1200).save(HERE / "lab-home.png", optimize=True)

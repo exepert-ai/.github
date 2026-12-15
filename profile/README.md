@@ -53,5 +53,5 @@ brain respond to what you say.
 - Read the [contributing guide](https://github.com/exepert-ai/.github/blob/main/CONTRIBUTING.md) and sign off your commits (`git commit -s`).
 - Found a security problem? Report it privately, as [SECURITY.md](https://github.com/exepert-ai/.github/blob/main/SECURITY.md) explains, never in a public issue.
 
-<p align="center"><sub><code>EXEPERT.EXE // MIT-LICENSED // HELLO@EXEPERT.COM</code></sub></p>
-<p align="center"><sub>Banner brain: the point cloud from <a href="https://github.com/nxxcxx/Neural-Network">nxxcxx/Neural-Network</a> (MIT), as on exepert.com. X-ray Vitruvian Man: re-posed from <a href="https://sketchfab.com/brianj.seely">brianj.seely</a>'s <a href="https://sketchfab.com/3d-models/skeletal-system-a16faac00e9944f7a80ed390844e221f">Skeletal System</a> and <a href="https://sketchfab.com/3d-models/digestive-system-2412d3f9bf17412db96b0718931a4efe">Digestive System</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). <a href="https://github.com/exepert-ai/.github/blob/main/profile/assets/CREDITS.md">Credits</a>.</sub></p>
+<p align="center"><sub><code>EXEPERT.EXE</code></sub></p>
+

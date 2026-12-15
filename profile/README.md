@@ -26,7 +26,7 @@ developers can use too.
       <a href="https://crates.io/crates/exepert-lanes"><img alt="crates.io" src="https://img.shields.io/crates/v/exepert-lanes?style=flat-square&labelColor=0b0c10&color=c8f000"></a>
     </td>
     <td width="50%" valign="top">
-      <a href="https://github.com/exepert-ai/exepert-runner"><img src="https://raw.githubusercontent.com/exepert-ai/exepert-runner/main/docs/media/runner.gif" width="100%" alt="exepert-runner: a scripted policy playing the Runner environment"></a>
+      <a href="https://github.com/exepert-ai/exepert-runner"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/runner-card.svg" width="100%" alt="exepert-runner explained: a still frame of the Runner game. The agent acts (0 wait, 1 jump), a pickup is +1, a crash is -1 and ends the episode; it observes 12 floats, earns +0.01 a step, and the same seed and actions give the same state digest."></a>
       <h3><a href="https://github.com/exepert-ai/exepert-runner">exepert-runner</a></h3>
       <p>A deterministic Gymnasium environment for RL research: same seed, same actions, same state digests on every machine. Python, with the Node runner bundled.</p>
       <p><code>pip install exepert-runner</code></p>

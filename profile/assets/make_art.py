@@ -50,15 +50,9 @@ def png_data_uri(image: Image.Image) -> str:
 
 
 SPIN_SECONDS = 24  # one full turn
-FPS = 24  # every animation moves in steps on one shared clock: at most 24 redraws a second
-ORBIT_STOPS = 32  # keyframes per turn; straight lines between them stay within 0.5% of the circle
+ORBIT_STOPS = 64  # keyframes per turn; straight lines between them stay within 0.12% of the circle
 BANDS = 240  # dots turn in bands of equal angle around the spin axis (1.5 degrees each)
 TIERS = tuple((colour, size) for colour in ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff") for size in (2.2, 3.2))
-
-
-def on_clock(seconds: float) -> float:
-    """A time rounded to the shared 1/FPS clock, so step boundaries line up."""
-    return round(round(seconds * FPS) / FPS, 4)
 
 
 def orbit_keyframes(name: str, value, with_depth: bool) -> str:
@@ -109,7 +103,7 @@ REGIONS = [
 def phase_delay(phase: float) -> float:
     """The animation delay that makes cos(2πt/T) run as cos(2πt/T - phase)."""
     shift = (phase / (2 * math.pi)) * SPIN_SECONDS % SPIN_SECONDS
-    return on_clock(shift - SPIN_SECONDS)
+    return round(shift - SPIN_SECONDS, 3)
 
 
 def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, str]:
@@ -126,11 +120,10 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
 
     The page repaints the whole image whenever anything in it moves, and
     each animated shape adds to that, so the brain is BANDS shapes, each
-    stepping on the shared FPS clock.
+    moving continuously, at whatever rate the screen refreshes.
     """
     rng = random.Random(5)
     half = SPIN_SECONDS / 2
-    step = f"steps({SPIN_SECONDS * FPS // ORBIT_STOPS},end)"  # per keyframe: FPS steps a second
     look = {band: rng.choice(TIERS) for band in range(BANDS)}
     bands: dict[int, list[tuple[float, float]]] = {}
     for x, y, z in drawn:
@@ -154,7 +147,7 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
         phi = math.atan2(z, x)
         delay = phase_delay(phi)
         facing = (math.atan2(-x, z) % (2 * math.pi)) / (2 * math.pi) * SPIN_SECONDS
-        show = on_clock(facing - half)
+        show = round(facing - half, 3)
         py, sy = -y * scale, slots_y[slot]
         sign = -1 if side == "left" else 1
         edge = sign * hw
@@ -163,6 +156,7 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
         anchor = "end" if side == "left" else "start"
         stretch_keyframes.append(
             orbit_keyframes(f"st{len(callouts)}", lambda c, a=amplitude, k=knee: f"scaleX({a * c - k:.2f})", False)
+            + orbit_keyframes(f"mk{len(callouts)}", lambda c, a=amplitude: f"translateX({a * c:.2f}px)", False)
         )
         callouts.append(
             f'<g class="co" style="animation-delay:{show}s">'
@@ -172,7 +166,7 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
             f'<path d="M{label_x} {sy}H{knee}V{py:.1f}" fill="none" stroke="{LIME}" stroke-opacity=".7" stroke-width="1"/>'
             f'<g transform="translate({knee},{py:.1f})"><line class="sx" x1="0" y1="0" x2="1" y2="0" stroke="{LIME}" stroke-opacity=".7" '
             f'style="animation-name:st{len(callouts)};animation-delay:{delay}s"/></g>'
-            f'<g class="ox" style="--a:{amplitude:.1f}px;animation-delay:{delay}s">'
+            f'<g class="ox" style="animation-name:mk{len(callouts)};animation-delay:{delay}s">'
             f'<circle r="7" cy="{py:.1f}" fill="none" stroke="{LIME}" stroke-width="1.2"/>'
             f'<circle r="2.2" cy="{py:.1f}" fill="{LIME}"/></g>'
             f"</g>"
@@ -182,14 +176,12 @@ def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, s
   <g transform="translate({cx},{cy})">{''.join(dots)}</g>
   <g transform="translate({cx},{cy})">{''.join(callouts)}</g>"""
     css = f"""
-  .o{{animation:orbit {SPIN_SECONDS}s {step} infinite;transform-origin:0 0;fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}}
+  .o{{animation:orbit {SPIN_SECONDS}s linear infinite;transform-origin:0 0;fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}}
   {orbit_keyframes("orbit", lambda c: f"scaleX({c if abs(c) > 0.001 else 0.001:.4f})", True)}
-  .ox{{animation:orbitx {SPIN_SECONDS}s {step} infinite}}
-  {orbit_keyframes("orbitx", lambda c: f"translateX(calc(var(--a) * {c:.4f}))", False)}
-  .sx{{animation-duration:{SPIN_SECONDS}s;animation-timing-function:{step};animation-iteration-count:infinite}}
+  .sx,.ox{{animation-duration:{SPIN_SECONDS}s;animation-timing-function:linear;animation-iteration-count:infinite}}
   {''.join(stretch_keyframes)}
-  .co{{opacity:0;animation:callout {SPIN_SECONDS}s infinite}}
-  @keyframes callout{{0%{{opacity:0;animation-timing-function:steps(1,end)}}41.6667%{{opacity:0;animation-timing-function:steps(30,end)}}46.875%{{opacity:1;animation-timing-function:steps(1,end)}}53.125%{{opacity:1;animation-timing-function:steps(30,end)}}58.3333%{{opacity:0;animation-timing-function:steps(1,end)}}100%{{opacity:0}}}}
+  .co{{opacity:0;animation:callout {SPIN_SECONDS}s linear infinite}}
+  @keyframes callout{{0%,41.6667%{{opacity:0}}46.875%,53.125%{{opacity:1}}58.3333%,100%{{opacity:0}}}}
   .cn{{font-size:12px;fill:{LIME};letter-spacing:2px;font-weight:700}}
   .cr{{font-size:12px;fill:{TEXT}}}"""
     return svg, css
@@ -203,19 +195,15 @@ def banner_svg(obj_path: pathlib.Path) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="EXEPERT AI: the EXEPERT particle brain turns slowly, with callouts for each region as it comes round.">
 <defs>
   <radialGradient id="glow" cx="50%" cy="50%" r="42%"><stop offset="0" stop-color="#0d2140" stop-opacity="0.95"/><stop offset="1" stop-color="{BG}" stop-opacity="0"/></radialGradient>
-  <clipPath id="frame"><rect width="{w}" height="{h}" rx="14"/></clipPath>
 </defs>
 <style>
   .m{{font-family:{MONO}}}
   {scan_css}
 </style>
-<g clip-path="url(#frame)">
-  <rect width="{w}" height="{h}" fill="{BG}"/>
-  <rect width="{w}" height="{h}" fill="url(#glow)"/>
-  {scan_svg}
-  <text x="{w - 24}" y="{h - 18}" text-anchor="end" class="m" font-size="10" fill="{FAINT}">POINT CLOUD: NXXCXX/NEURAL-NETWORK (MIT) · ILLUSTRATIVE</text>
-</g>
-<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="14" fill="none" stroke="{LIME}" stroke-opacity=".35"/>
+<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="14" fill="{BG}" stroke="{LIME}" stroke-opacity=".35"/>
+<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="13" fill="url(#glow)"/>
+{scan_svg}
+<text x="{w - 24}" y="{h - 18}" text-anchor="end" class="m" font-size="10" fill="{FAINT}">POINT CLOUD: NXXCXX/NEURAL-NETWORK (MIT) · ILLUSTRATIVE</text>
 </svg>
 """
 
@@ -423,6 +411,73 @@ def crew_svg() -> str:
 # Framed screenshots
 
 
+# ---------------------------------------------------------------------------
+# The exepert-runner card: a still frame of the game, explained
+
+
+def runner_card_svg() -> str:
+    """A static card: the Runner game mid-jump, what the agent does and gets,
+    and the determinism promise. Facts as in exepert-runner's README; the
+    colours are the game's own render palette. Sized like the lanes card."""
+    w, h = 1066, 492
+    ground = 282
+    sky, earth, mark = "#08080d", "#14151a", "#282a34"
+    player, obstacle, hud = "#55b9ff", "#ff9e4a", "#b7bcc6"
+    amber = "#ffb000"
+
+    def callout(tx: float, ty: float, lx: float, ly: float, colour: str, label: str, value: str, anchor: str = "start", ring: float = 7) -> str:
+        """A ring on the target, a leader to a dot, and the label beside it."""
+        sign = 1 if anchor == "start" else -1
+        if ty == ly:
+            leader = f"M{lx} {ly}H{tx + (ring if lx > tx else -ring)}"
+        else:
+            leader = f"M{lx} {ly}H{tx}V{ty + (ring if ty < ly else -ring)}"
+        return (
+            f'<circle cx="{tx}" cy="{ty}" r="{ring}" fill="none" stroke="{colour}" stroke-width="1.5"/>'
+            f'<circle cx="{tx}" cy="{ty}" r="2.4" fill="{colour}"/>'
+            f'<path d="{leader}" fill="none" stroke="{colour}" stroke-opacity=".75"/>'
+            f'<circle cx="{lx}" cy="{ly}" r="2.4" fill="{colour}"/>'
+            f'<text x="{lx + sign * 10}" y="{ly - 6}" text-anchor="{anchor}" class="k" fill="{colour}">{label}</text>'
+            f'<text x="{lx + sign * 10}" y="{ly + 22}" text-anchor="{anchor}" class="v">{value}</text>'
+        )
+
+    marks = "".join(f'<rect x="{x}" y="{ground + 18}" width="26" height="4" fill="{mark}"/>' for x in range(52, 1030, 64))
+    rows = [
+        (CYAN, "OBSERVE", "12 floats: player, next obstacle, pickup, speed"),
+        (LIME, "REWARD", "+0.01 a step · +1 pickup · −1 crash"),
+        (MAGENTA, "REPLAY", "same seed + same actions → same state digest"),
+    ]
+    spec = "".join(
+        f'<text x="52" y="{386 + i * 40}" class="k" fill="{colour}">{label}</text>'
+        f'<text x="212" y="{386 + i * 40}" class="v">{value}</text>'
+        for i, (colour, label, value) in enumerate(rows)
+    )
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="exepert-runner: a still frame of the Runner game, mid-jump over an obstacle. Callouts: the action is 0 wait or 1 jump; a pickup is +1; a crash is -1 and ends the episode. Below: the agent observes 12 floats; reward is +0.01 a step, +1 a pickup, -1 a crash; the same seed and actions give the same state digest.">
+<style>
+  text{{font-family:{MONO}}}
+  .k{{font-size:17px;font-weight:700;letter-spacing:3px}}
+  .v{{font-size:22px;fill:{TEXT}}}
+</style>
+<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="12" fill="{BG}" stroke="{LIME}" stroke-opacity=".35"/>
+<circle cx="26" cy="26" r="6" fill="{MAGENTA}"/><circle cx="46" cy="26" r="6" fill="{amber}"/><circle cx="66" cy="26" r="6" fill="{CYAN}"/>
+<text x="{w / 2}" y="31" text-anchor="middle" font-size="15" fill="{DIM}" letter-spacing="2">// exepert-runner · Runner-v1 · 60 Hz</text>
+<rect x="28" y="52" width="{w - 56}" height="{ground - 52}" fill="{sky}"/>
+<rect x="28" y="{ground}" width="{w - 56}" height="40" fill="{earth}"/>
+{marks}
+<rect x="28" y="{ground}" width="{w - 56}" height="2" fill="{LIME}"/>
+<text x="{w - 44}" y="84" text-anchor="end" font-size="16" fill="{hud}" letter-spacing="2">SCORE 23   TICK 1840</text>
+<path d="M220 280Q335 60 480 280" fill="none" stroke="{player}" stroke-opacity=".45" stroke-width="2" stroke-dasharray="6 7"/>
+<rect x="325" y="147" width="34" height="46" fill="{player}"/>
+<rect x="385" y="222" width="40" height="60" fill="{obstacle}"/>
+<rect x="640" y="150" width="22" height="22" fill="{LIME}"/>
+{callout(342, 147, 276, 110, player, "ACTION", "0 wait · 1 jump", "end")}
+{callout(651, 161, 712, 161, LIME, "PICKUP", "+1", ring=19)}
+{callout(425, 252, 520, 252, obstacle, "CRASH", "−1, episode ends")}
+{spec}
+</svg>
+"""
+
+
 def font(size: int) -> ImageFont.ImageFont:
     for name in ("consola.ttf", "DejaVuSansMono.ttf", "Menlo.ttc"):
         try:
@@ -475,11 +530,12 @@ def main() -> None:
     brain_obj = pathlib.Path(sys.argv[2])
     (HERE / "banner.svg").write_text(banner_svg(brain_obj), encoding="utf-8")
     (HERE / "crew.svg").write_text(crew_svg(), encoding="utf-8")
+    (HERE / "runner-card.svg").write_text(runner_card_svg(), encoding="utf-8")
     hero = capture.crop((378, 22, 1303, 372))
     framed(hero, "EXEPERT.COM", 1200).save(HERE / "lab-home.png", optimize=True)
     demo = capture.crop((378, 395, 1303, 1148))
     framed(demo, "EXEPERT AI LAB  ·  SAMPLE DATA", 1200).save(HERE / "lab-ai.png", optimize=True)
-    print("wrote banner.svg, crew.svg, lab-home.png, lab-ai.png")
+    print("wrote banner.svg, crew.svg, runner-card.svg, lab-home.png, lab-ai.png")
 
 
 # ---------------------------------------------------------------------------

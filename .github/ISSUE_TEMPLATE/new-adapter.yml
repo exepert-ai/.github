@@ -1,5 +1,5 @@
 name: New adapter or environment
-description: Propose support for another agent (exepert-lanes) or a new research environment (exepert-env).
+description: Propose support for another agent (exepert-lanes) or a new research environment (exepert-runner).
 labels: [adapter]
 body:
   - type: markdown

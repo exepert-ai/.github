@@ -54,21 +54,34 @@ def png_data_uri(image: Image.Image) -> str:
 
 
 SPIN_SECONDS = 24  # one full turn
-ORBIT_STOPS = 64  # keyframes per turn; straight lines between them stay within 0.12% of the circle
+ORBIT_STOPS = 24  # keyframes per turn, eased between (see orbit_keyframes)
 BANDS = 240  # dots turn in bands of equal angle around the spin axis (1.5 degrees each)
 TIERS = tuple((colour, size) for colour in ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff") for size in (2.2, 3.2))
 
 
 def orbit_keyframes(name: str, value, with_depth: bool) -> str:
     """One turn as ORBIT_STOPS keyframes. value(c) gives the transform at
-    cos(angle) = c; with_depth adds the dots' stroke-opacity (front 1, back .12)."""
+    cos(angle) = c; with_depth adds the dots' stroke-opacity (front 1, back .12).
+
+    Every transform here is linear in cos(angle), so one curve fits them all
+    between two keyframes: a cubic-bezier with its time handles at a third and
+    two thirds is a cubic in time, and its value handles are set from the
+    cosine's slope at both ends (Hermite). The turn then follows the cosine to
+    within 0.002 px, with no change of speed at a keyframe.
+    """
+    step = 2 * math.pi / ORBIT_STOPS
     stops = []
     for i in range(ORBIT_STOPS + 1):
-        angle = 2 * math.pi * i / ORBIT_STOPS
+        angle = i * step
         c, s = math.cos(angle), math.sin(angle)
         body = f"transform:{value(c)}"
         if with_depth:
             body += f";stroke-opacity:{0.56 - 0.44 * s:.3f}"
+        if i < ORBIT_STOPS:
+            c1 = math.cos(angle + step)
+            start = -s * step / (c1 - c)
+            end = -math.sin(angle + step) * step / (c1 - c)
+            body += f";animation-timing-function:cubic-bezier(.333,{start / 3:.3f},.667,{1 - end / 3:.3f})"
         stops.append(f"{100 * i / ORBIT_STOPS:.4f}%{{{body}}}")
     return f"@keyframes {name}{{{''.join(stops)}}}"
 

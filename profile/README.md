@@ -44,7 +44,7 @@ brain respond to what you say.
 ### `// crew`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/crew.svg" width="100%" alt="Four original pixel characters: RUNNER, WATCHER, SYNTH and DECK">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/vitruvian-xray.png" width="100%" alt="The Vitruvian Man as an X-ray: a glowing skeleton inside a translucent blue body, in both of Leonardo's arm and leg positions, within the circle and square, with callouts for the head, navel, arm span and stance.">
 </p>
 
 ### `// jack in`

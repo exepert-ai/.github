@@ -35,5 +35,8 @@ THE SOFTWARE.
 ## Everything else
 
 - `lab-home.png` and `lab-ai.png` are screenshots of exepert.com.
-- The pixel crew in `crew.svg` (RUNNER, WATCHER, SYNTH, DECK) are original
-  characters.
+- `vitruvian-xray.png` draws EXEPERT's own Vitruvian Man point cloud, generated
+  from simple solids after Leonardo da Vinci's drawing (c. 1490, public domain),
+  with an original skeleton drawn on its joints (`vitruvian_xray.py`).
+- The pixel characters in the exepert-lanes and exepert-runner banners are
+  original.

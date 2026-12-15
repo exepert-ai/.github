@@ -1,6 +1,6 @@
 """Builds the org profile's pictures in this folder.
 
-    python make_art.py <landing-page capture.png> <brain_vertex_low.obj>
+    python make_art.py <landing-page capture.png> <brain_vertex_low.obj> <vitruvian leonardo.obj>
     python make_art.py banners <exepert-lanes docs/media> <exepert-runner docs/media>
 
 The capture is a 1440x1500 screenshot of https://www.exepert.com/ taken
@@ -9,11 +9,12 @@ the AI Lab demo from it and frames them.
 
 The banner's brain is the point cloud EXEPERT's particle brain is built from:
 models/brain_vertex_low.obj from https://github.com/nxxcxx/Neural-Network
-(MIT; see CREDITS.md). It turns 360 degrees every 24 seconds inside a
-scanner frame, with callouts for its regions. The pixel crew is drawn from
-the grids below: original characters.
+(MIT; see CREDITS.md). It turns 360 degrees every 24 seconds, with callouts
+for its regions. vitruvian_xray.py draws the X-ray Vitruvian Man from
+EXEPERT's own Vitruvian point cloud. The pixel characters in the repo
+banners are drawn from the grids below: original characters.
 
-Needs Pillow.
+Needs Pillow and NumPy.
 """
 
 import base64
@@ -209,7 +210,7 @@ def banner_svg(obj_path: pathlib.Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The crew: original pixel characters
+# Pixel characters for the repo banners: original
 
 PALETTE = {
     "K": "#0b0c10",  # outline
@@ -228,7 +229,7 @@ PALETTE = {
     "R": "#7a1f4d",  # scarf shadow
 }
 
-# 16 x 24 each. "." is empty. Glow pixels (V, C, M) pulse.
+# 16 x 24 each. "." is empty. Glow pixels (V, C, M) can pulse.
 RUNNER = """
 ................
 .....KKKKKK.....
@@ -283,68 +284,6 @@ WATCHER = """
 ................
 """
 
-SYNTH = """
-................
-.....KKKKKK.....
-....KWggggWK....
-...KgggggggggK..
-...KgGGGGGGgK...
-...KgCCKKCCgK...
-...KgGGGGGGgK...
-...KgggMMgggK...
-....KgggggggK...
-.....KKGGKK.....
-...KKggggggKK...
-..KggGGGGGGggK..
-..KgGGCCCCGGgK..
-..KgGGGCCGGGgK..
-..KggGGGGGGggK..
-.KgK.KggggK.KgK.
-.KCK.KGGGGK.KCK.
-..K..KGGKGGK..K.
-.....KGGKGGK....
-.....KGGKGGK....
-.....KggKggK....
-....KgggKgggK...
-....KKKKKKKKK...
-................
-"""
-
-DECK = """
-................
-................
-.......KK.......
-.......KC.......
-.......KK.......
-.....KKKKKK.....
-....KggggggK....
-...KgGGGGGGgK...
-..KgGKVVVVKGgK..
-..KgGKVVVVKGgK..
-..KgGGGGGGGGgK..
-...KgggMMgggK...
-....KKKKKKKK....
-...KG......GK...
-..KGK......KGK..
-..KK........KK..
-................
-.....C....C.....
-................
-......C..C......
-................
-.......CC.......
-................
-................
-"""
-
-CREW = [
-    ("RUNNER", "trains in exepert-runner", RUNNER),
-    ("WATCHER", "keeps an eye on your lanes", WATCHER),
-    ("SYNTH", "an agent, mid-task", SYNTH),
-    ("DECK", "the drone with the uplink", DECK),
-]
-
-
 def sprite_rects(grid: str, scale: int) -> tuple[str, str]:
     """Solid pixels and glowing pixels, each as merged horizontal runs."""
     rows = [row for row in grid.strip("\n").split("\n")]
@@ -365,46 +304,6 @@ def sprite_rects(grid: str, scale: int) -> tuple[str, str]:
             (glow if key in "VCM" else solid).append(rect)
             x += run
     return "".join(solid), "".join(glow)
-
-
-def crew_svg() -> str:
-    w, h = 1280, 360
-    scale = 8
-    slot = w / len(CREW)
-    parts = []
-    for index, (name, line, grid) in enumerate(CREW):
-        sw, sh = 16 * scale, 24 * scale
-        x = slot * index + (slot - sw) / 2
-        y = 40
-        solid, glow = sprite_rects(grid, scale)
-        bob = "hover" if name == "DECK" else "bob"
-        delay = index * 0.35
-        parts.append(
-            f'<g transform="translate({x:.0f},{y})">'
-            f'<ellipse cx="{sw / 2}" cy="{sh + 10}" rx="{sw / 2.4:.0f}" ry="7" fill="{LIME}" opacity=".18"/>'
-            f'<g class="{bob}" style="animation-delay:-{delay}s">{solid}<g class="glow" style="animation-delay:-{delay}s">{glow}</g></g>'
-            f"</g>"
-            f'<text x="{slot * index + slot / 2:.0f}" y="{y + sh + 52}" text-anchor="middle" class="n">{name}</text>'
-            f'<text x="{slot * index + slot / 2:.0f}" y="{y + sh + 76}" text-anchor="middle" class="l">{line}</text>'
-        )
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="The crew: four original pixel characters">
-<style>
-  rect{{shape-rendering:crispEdges}}
-  .n{{font-family:{MONO};font-size:15px;font-weight:700;letter-spacing:3px;fill:{LIME}}}
-  .l{{font-family:{MONO};font-size:12px;fill:{DIM}}}
-  .bob{{animation:bob 1.4s steps(2,end) infinite}}
-  @keyframes bob{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-6px)}}}}
-  .hover{{animation:hover 2.2s steps(11,end) infinite}}
-  @keyframes hover{{0%,100%{{transform:translateY(0)}}50%{{transform:translateY(-12px)}}}}
-  .glow{{animation:glow 2.4s steps(6,end) infinite}}
-  @keyframes glow{{0%,100%{{opacity:1}}50%{{opacity:.55}}}}
-</style>
-<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="14" fill="{BG}" stroke="{LIME}" stroke-opacity=".3"/>
-<text x="24" y="30" font-family="{MONO}" font-size="12" fill="{DIM}" letter-spacing="2">// CREW.MANIFEST</text>
-<line x1="40" y1="{40 + 24 * 8 + 18}" x2="{w - 40}" y2="{40 + 24 * 8 + 18}" stroke="{LIME}" stroke-opacity=".25"/>
-{''.join(parts)}
-</svg>
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -529,13 +428,17 @@ def main() -> None:
     capture = Image.open(sys.argv[1]).convert("RGB")
     brain_obj = pathlib.Path(sys.argv[2])
     (HERE / "banner.svg").write_text(banner_svg(brain_obj), encoding="utf-8")
-    (HERE / "crew.svg").write_text(crew_svg(), encoding="utf-8")
+    sys.dont_write_bytecode = True  # no __pycache__ beside the pictures
+    sys.path.insert(0, str(HERE))
+    from vitruvian_xray import render as vitruvian_xray
+
+    vitruvian_xray(pathlib.Path(sys.argv[3])).save(HERE / "vitruvian-xray.png", optimize=True)
     (HERE / "runner-card.svg").write_text(runner_card_svg(), encoding="utf-8")
     hero = capture.crop((378, 22, 1303, 372))
     framed(hero, "EXEPERT.COM", 1200).save(HERE / "lab-home.png", optimize=True)
     demo = capture.crop((378, 395, 1303, 1148))
     framed(demo, "EXEPERT AI LAB  ·  SAMPLE DATA", 1200).save(HERE / "lab-ai.png", optimize=True)
-    print("wrote banner.svg, crew.svg, runner-card.svg, lab-home.png, lab-ai.png")
+    print("wrote banner.svg, vitruvian-xray.png, runner-card.svg, lab-home.png, lab-ai.png")
 
 
 # ---------------------------------------------------------------------------

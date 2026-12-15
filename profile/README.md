@@ -11,9 +11,9 @@ developers can use too.
 
 | Project | What it is | Status |
 |---|---|---|
-| [exepert-lanes](https://github.com/exepert-ai/exepert-lanes) | See what your coding agents are doing, live: one event stream from Claude Code, Codex and ILMUcode sessions. Rust library and CLI. | 0.1 |
+| [exepert-lanes](https://github.com/exepert-ai/exepert-lanes) | See what your coding agents are doing, live: one event stream from Claude Code, Codex and ILMUcode sessions. Rust library and CLI: `cargo install exepert-lanes` | [0.1 on crates.io](https://crates.io/crates/exepert-lanes) |
 | [exepert-runner](https://github.com/exepert-ai/exepert-runner) | A Gymnasium adapter for EXEPERT's deterministic research environments. Python, with the Node runner bundled. | 0.4 alpha |
-| [exepert-brain-sim](https://github.com/exepert-ai/exepert-brain-sim) | The META Brain neural simulation in Rust and WebAssembly, with a three.js viewer that runs it over the Yale Brain Atlas mesh. | 0.1 |
+| [exepert-brain-sim](https://github.com/exepert-ai/exepert-brain-sim) | The META Brain neural simulation in Rust and WebAssembly, with a three.js viewer that runs it over the Yale Brain Atlas mesh. | [Try it in your browser](https://exepert-ai.github.io/exepert-brain-sim/) |
 
 ## Contributing
 

@@ -41,13 +41,6 @@ The tools above come out of EXEPERT: a browser workspace where you chat with
 several models side by side, inspect timing and traces, and watch a simulated
 brain respond to what you say.
 
-<p align="center">
-  <a href="https://www.exepert.com/"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/lab-home.png" width="100%" alt="exepert.com: EXEcute, EXEplore, EXEperience, beside a particle human figure"></a>
-</p>
-<p align="center">
-  <a href="https://app.exepert.com/"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/lab-ai.png" width="100%" alt="The EXEPERT AI Lab with sample data: chat, a particle brain and live telemetry"></a>
-</p>
-
 ### `// crew`
 
 <p align="center">

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: the EXEPERT particle brain turns slowly inside a scanner frame, with callouts for each region as it comes round.">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: the EXEPERT particle brain turns slowly, with callouts for each region as it comes round.">
 </p>
 
 <p align="center">

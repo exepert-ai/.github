@@ -6,8 +6,7 @@ The turning brain in `banner.svg` is drawn from every seventh vertex of
 [`models/brain_vertex_low.obj`](https://github.com/nxxcxx/Neural-Network/blob/master/models/brain_vertex_low.obj)
 in [nxxcxx/Neural-Network](https://github.com/nxxcxx/Neural-Network), the same
 point cloud the particle brain on [exepert.com](https://www.exepert.com/) is
-built from. The scanner frame, the animation and the region callouts are
-EXEPERT's own. The callouts are illustrative, not a scan.
+built from. The animation and the region callouts are EXEPERT's own. The callouts are illustrative, not a scan.
 
 The project's licence file names no copyright holder. Its text:
 

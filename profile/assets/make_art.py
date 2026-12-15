@@ -1,12 +1,17 @@
 """Builds the org profile's pictures in this folder.
 
-    python make_art.py <landing-page capture.png>
+    python make_art.py <landing-page capture.png> <brain_vertex_low.obj>
     python make_art.py banners <exepert-lanes docs/media> <exepert-runner docs/media>
 
 The capture is a 1440x1500 screenshot of https://www.exepert.com/ taken
-logged out (headless Edge, SwiftShader WebGL). From it this script cuts the
-hero and the AI Lab demo and frames them. The banner's brain is an original,
-illustrative point cloud that turns in a 24-second loop. The pixel crew is drawn from the grids below: original characters.
+logged out (headless Edge, SwiftShader WebGL); this script cuts the hero and
+the AI Lab demo from it and frames them.
+
+The banner's brain is the point cloud EXEPERT's particle brain is built from:
+models/brain_vertex_low.obj from https://github.com/nxxcxx/Neural-Network
+(MIT; see CREDITS.md). It turns 360 degrees every 24 seconds inside a
+scanner frame, with callouts for its regions. The pixel crew is drawn from
+the grids below: original characters.
 
 Needs Pillow.
 """
@@ -48,58 +53,34 @@ SPIN_SECONDS = 24  # one full turn
 SINE = "cubic-bezier(.37,0,.63,1)"  # ease-in-out sine: alternate halves trace a cosine
 
 
-def brain_cloud(seed: int = 11) -> list[tuple[float, float, float, str]]:
-    """An original, illustrative point cloud shaped like a brain.
+def load_brain(obj_path: pathlib.Path, stride: int = 7) -> tuple[list[tuple[float, float, float]], list[tuple[float, float, float]]]:
+    """The brain point cloud behind EXEPERT's particle brain: every vertex,
+    and every `stride`-th one to draw.
 
-    x runs left to right, y top to bottom, z back to front; one unit is about
-    half the brain's width. Each point is tagged with the part it belongs to.
+    It is `models/brain_vertex_low.obj` from nxxcxx/Neural-Network (MIT; see
+    CREDITS.md). Centred here: x runs across, y up, and the frontal lobe sits
+    at -z.
     """
-    rng = random.Random(seed)
-    points = []
-
-    def surface(cx, cy, cz, rx, ry, rz, count, tag, keep=lambda x, y, z: True, wrinkle=0.05):
-        made = 0
-        while made < count:
-            u = rng.uniform(-1, 1)
-            t = rng.uniform(0, 2 * math.pi)
-            s = math.sqrt(1 - u * u)
-            dx, dy, dz = s * math.cos(t), u, s * math.sin(t)
-            fold = 1 + wrinkle * math.sin(9 * dx + 4 * dy) * math.sin(7 * dz + 3 * dy) + wrinkle * 0.6 * math.sin(15 * dz + 9 * dy)
-            x, y, z = cx + dx * rx * fold, cy + dy * ry * fold, cz + dz * rz * fold
-            if keep(x, y, z):
-                points.append((x, y, z, tag))
-                made += 1
-
-    for side in (-1, 1):
-        # Cerebrum hemisphere: taller at the top, flat on the inside, the
-        # occipital end tucked over the cerebellum.
-        surface(
-            side * 0.36, -0.05, 0.02, 0.40, 0.58, 0.98, 380, "cerebrum",
-            keep=lambda x, y, z, side=side: side * x > 0.03 and not (y > 0.28 and z < -0.30),
-        )
-        # Temporal lobe, hanging below the side.
-        surface(side * 0.48, 0.30, 0.18, 0.20, 0.20, 0.46, 90, "temporal", keep=lambda x, y, z, side=side: side * x > 0.22)
-        # Cerebellum lobes.
-        surface(side * 0.24, 0.46, -0.62, 0.28, 0.17, 0.26, 70, "cerebellum", wrinkle=0.09)
-    # Brainstem: a slanted column under the middle.
-    for _ in range(70):
-        v = rng.uniform(0, 1)
-        a = rng.uniform(0, 2 * math.pi)
-        r = 0.10 * (1 - 0.25 * v)
-        points.append((r * math.cos(a), 0.30 + v * 0.62, -0.12 - v * 0.10 + r * math.sin(a), "brainstem"))
-    return points
+    raw = [
+        tuple(float(value) for value in line.split()[1:4])
+        for line in obj_path.read_text(encoding="utf-8").splitlines()
+        if line.startswith("v ")
+    ]
+    mid = [(min(p[i] for p in raw) + max(p[i] for p in raw)) / 2 for i in range(3)]
+    every = [(x - mid[0], y - mid[1], z - mid[2]) for x, y, z in raw]
+    return every, every[::stride]
 
 
-# Region callouts: a point on the region's surface (left or right side, chosen
-# so the callouts in one slot come round well apart), its label and what it
-# does (textbook generalisations), and the slot its label sits in.
+# Region callouts: a target on the region's surface (snapped to the nearest
+# vertex), its label, what it does (textbook generalisations), and the slot
+# its label sits in. Sides are chosen so labels in one slot come round apart.
 REGIONS = [
-    ("FRONTAL LOBE", "planning, decisions", (-0.40, -0.30, 0.86), "upper"),
-    ("PARIETAL LOBE", "touch, spatial sense", (-0.40, -0.58, -0.30), "upper"),
-    ("OCCIPITAL LOBE", "vision", (0.30, -0.05, -0.95), "upper"),
-    ("TEMPORAL LOBE", "hearing, memory", (-0.66, 0.30, 0.18), "lower"),
-    ("CEREBELLUM", "balance, coordination", (0.30, 0.50, -0.72), "lower"),
-    ("BRAINSTEM", "breathing, heart rate", (0.10, 0.78, 0.10), "lower"),
+    ("PARIETAL LOBE", "touch, spatial sense", (-35, 45, 40), ("left", "upper")),
+    ("FRONTAL LOBE", "planning, decisions", (-35, 25, -70), ("left", "upper")),
+    ("TEMPORAL LOBE", "hearing, memory", (-60, -30, -5), ("left", "lower")),
+    ("MOTOR CORTEX", "movement", (30, 52, -10), ("right", "upper")),
+    ("OCCIPITAL LOBE", "vision", (25, 0, 82), ("right", "upper")),
+    ("TEMPORAL LOBE", "hearing, memory", (60, -30, -5), ("right", "lower")),
 ]
 
 
@@ -109,73 +90,77 @@ def phase_delay(phase: float) -> float:
     return round(shift - SPIN_SECONDS, 3)
 
 
-def brain_scan(cx: float, cy: float, scale: float) -> tuple[str, str]:
-    """The spinning brain, its scanner frame and callouts; returns (svg, css)."""
+def brain_scan(cx: float, cy: float, scale: float, every, drawn) -> tuple[str, str]:
+    """The turning brain, its scanner frame and callouts; returns (svg, css).
+
+    Each dot's screen x is x·cosθ + z·sinθ, a cosine in time: a translateX
+    animation with an ease-in-out-sine curve, running back and forth, traces
+    it exactly, and the dot's phase becomes its animation delay. Depth is the
+    same cosine a quarter turn later, drawn as opacity.
+    """
     rng = random.Random(5)
     half = SPIN_SECONDS / 2
-    blues = ("#2f6dff", "#3f86ff", "#5aa2ff", "#7dc0ff")
+    blues = ("#2f6dff", "#3d82ff", "#4f97ff", "#6fb2ff", "#9ccaff")
     dots = []
-    for x, y, z, tag in brain_cloud():
+    for x, y, z in drawn:
         amplitude = scale * math.hypot(x, z)
         phi = math.atan2(z, x)
-        depth_phase = phi - math.pi / 2
-        colour = "#9fd3ff" if tag == "brainstem" else rng.choice(blues)
-        radius = round(rng.uniform(1.0, 1.7), 1)
+        colour = rng.choice(blues)
+        radius = round(rng.uniform(1.0, 1.8), 1)
         dot = (
-            f'<circle class="p" r="{radius}" cy="{y * scale:.1f}" fill="{colour}" '
+            f'<circle class="p" r="{radius}" cy="{-y * scale:.1f}" fill="{colour}" '
             f'style="--a:{amplitude:.1f}px;animation-delay:{phase_delay(phi)}s"/>'
         )
-        if rng.random() < 0.035:
-            dot = f'<g class="sg" style="animation-delay:-{rng.uniform(0, 5):.2f}s">{dot.replace(colour, LIME)}</g>'
-        dots.append(f'<g class="d" style="animation-delay:{phase_delay(depth_phase)}s">{dot}</g>')
+        if rng.random() < 0.03:
+            dot = f'<g class="sg" style="animation-delay:-{rng.uniform(0, 5):.2f}s">{dot.replace(colour, "#e6f7ff")}</g>'
+        dots.append(f'<g class="d" style="animation-delay:{phase_delay(phi - math.pi / 2)}s">{dot}</g>')
 
+    # The scanner frame.
+    hw, top_h, bottom_h = 285, 162, 162
+    left, right, top, bottom = cx - hw, cx + hw, cy - top_h, cy + bottom_h
+    slots_y = {"upper": -82, "lower": 66}
     callouts = []
-    left_edge = -215
-    knee = -190
-    label_end = left_edge - 16
-    slots = {"upper": -72, "lower": 62}
-    for name, role, (x, y, z), slot in REGIONS:
+    for name, role, target, (side, slot) in REGIONS:
+        x, y, z = min(every, key=lambda p: sum((p[i] - target[i]) ** 2 for i in range(3)))
         amplitude = scale * math.hypot(x, z)
         phi = math.atan2(z, x)
         delay = phase_delay(phi)
-        # A point faces the viewer when the turn reaches phi - pi/2.
-        facing = ((phi - math.pi / 2) % (2 * math.pi)) / (2 * math.pi) * SPIN_SECONDS
+        facing = (math.atan2(-x, z) % (2 * math.pi)) / (2 * math.pi) * SPIN_SECONDS
         show = round(facing - half, 3)
-        py = y * scale
-        sy = slots[slot]
+        py, sy = -y * scale, slots_y[slot]
+        sign = -1 if side == "left" else 1
+        edge = sign * hw
+        knee = sign * (hw - 25)
+        label_x = edge + sign * 16
+        anchor = "end" if side == "left" else "start"
         callouts.append(
             f'<g class="co" style="animation-delay:{show}s">'
-            # The label, outside the frame.
-            f'<text x="{label_end - 6}" y="{sy - 3}" text-anchor="end" class="m cn">{name}</text>'
-            f'<text x="{label_end - 6}" y="{sy + 12}" text-anchor="end" class="m cr">{role}</text>'
-            f'<circle cx="{label_end}" cy="{sy}" r="2" fill="{LIME}"/>'
-            # An elbow into the frame: across, then down or up to the region's height.
-            f'<path d="M{label_end} {sy}H{knee}V{py:.1f}" fill="none" stroke="{LIME}" stroke-opacity=".7" stroke-width="1"/>'
-            # The last stretch follows the region as it turns.
+            f'<text x="{label_x + sign * 7}" y="{sy - 3}" text-anchor="{anchor}" class="m cn">{name}</text>'
+            f'<text x="{label_x + sign * 7}" y="{sy + 12}" text-anchor="{anchor}" class="m cr">{role}</text>'
+            f'<circle cx="{label_x}" cy="{sy}" r="2" fill="{LIME}"/>'
+            f'<path d="M{label_x} {sy}H{knee}V{py:.1f}" fill="none" stroke="{LIME}" stroke-opacity=".7" stroke-width="1"/>'
             f'<g transform="translate({knee},{py:.1f})"><line class="sx" x1="0" y1="0" x2="1" y2="0" stroke="{LIME}" stroke-opacity=".7" '
             f'style="--l0:{amplitude - knee:.1f};--l1:{-amplitude - knee:.1f};animation-delay:{delay}s"/></g>'
-            # The marker on the region.
             f'<g class="p" style="--a:{amplitude:.1f}px;animation-delay:{delay}s">'
             f'<circle r="7" cy="{py:.1f}" fill="none" stroke="{LIME}" stroke-width="1.2"/>'
             f'<circle r="2.2" cy="{py:.1f}" fill="{LIME}"/></g>'
             f"</g>"
         )
 
-    # The scanner frame around the brain.
-    left, top, right, bottom = cx - 215, cy - 150, cx + 215, cy + 158
-    arm = 18
+    arm = 20
     brackets = (
         f"M{left} {top + arm}V{top}H{left + arm}M{right - arm} {top}H{right}V{top + arm}"
         f"M{left} {bottom - arm}V{bottom}H{left + arm}M{right - arm} {bottom}H{right}V{bottom - arm}"
     )
     ticks = "".join(
         f'<line x1="{left}" y1="{yy}" x2="{left + (8 if i % 5 == 0 else 4)}" y2="{yy}"/>'
+        f'<line x1="{right}" y1="{yy}" x2="{right - (8 if i % 5 == 0 else 4)}" y2="{yy}"/>'
         for i, yy in enumerate(range(int(top) + 10, int(bottom) - 6, 10))
     ) + "".join(
         f'<line x1="{xx}" y1="{bottom}" x2="{xx}" y2="{bottom - (8 if i % 5 == 0 else 4)}"/>'
         for i, xx in enumerate(range(int(left) + 10, int(right) - 6, 10))
     )
-    dial_x, dial_y = right - 26, top + 30
+    dial_x, dial_y = right - 30, top + 32
     dial = (
         f'<circle cx="{dial_x}" cy="{dial_y}" r="15" fill="none" stroke="{LIME}" stroke-opacity=".5"/>'
         + "".join(
@@ -187,23 +172,23 @@ def brain_scan(cx: float, cy: float, scale: float) -> tuple[str, str]:
         + f'<text x="{dial_x - 22}" y="{dial_y + 4}" text-anchor="end" class="m s">YAW</text>'
     )
     svg = f"""
-  <rect x="{left}" y="{top}" width="{right - left}" height="{bottom - top}" fill="#05070a" fill-opacity=".55" stroke="{LIME}" stroke-opacity=".22"/>
+  <rect x="{left}" y="{top}" width="{2 * hw}" height="{bottom - top}" fill="#05070a" fill-opacity=".6" stroke="{LIME}" stroke-opacity=".22"/>
   <g stroke="{LIME}" stroke-opacity=".4">{ticks}</g>
   <path d="{brackets}" fill="none" stroke="{LIME}" stroke-width="2"/>
-  <text x="{left}" y="{top - 9}" class="m s">// CORTICAL SCAN</text>
-  <text x="{right}" y="{top - 9}" text-anchor="end" class="m s">AXIAL SWEEP · {SPIN_SECONDS}S</text>
+  <text x="{left}" y="{top - 10}" class="m s">EXEPERT.EXE // CORTICAL SCAN</text>
+  <text x="{right}" y="{top - 10}" text-anchor="end" class="m s">AXIAL SWEEP · {SPIN_SECONDS}S</text>
   {dial}
   <g transform="translate({cx},{cy})">{''.join(dots)}</g>
   <g transform="translate({cx},{cy})">{''.join(callouts)}</g>
-  <g class="laser"><line x1="{left + 2}" y1="{top + 4}" x2="{right - 2}" y2="{top + 4}" stroke="{LIME}" stroke-opacity=".55"/><rect x="{left + 2}" y="{top - 20}" width="{right - left - 4}" height="24" fill="url(#trail)"/></g>
-  <text x="{left + 14}" y="{bottom - 12}" class="m" font-size="10" fill="{FAINT}">ILLUSTRATIVE MODEL · NOT A SCAN</text>"""
+  <g class="laser"><line x1="{left + 2}" y1="{top + 4}" x2="{right - 2}" y2="{top + 4}" stroke="{LIME}" stroke-opacity=".55"/><rect x="{left + 2}" y="{top - 20}" width="{2 * hw - 4}" height="24" fill="url(#trail)"/></g>
+  <text x="{left + 14}" y="{bottom - 12}" class="m" font-size="10" fill="{FAINT}">POINT CLOUD: NXXCXX/NEURAL-NETWORK (MIT) · ILLUSTRATIVE</text>"""
     css = f"""
   .p{{animation:spin {half}s {SINE} infinite alternate}}
   @keyframes spin{{from{{transform:translateX(var(--a))}}to{{transform:translateX(calc(-1 * var(--a)))}}}}
   .d{{animation:depth {half}s {SINE} infinite alternate}}
   @keyframes depth{{from{{opacity:1}}to{{opacity:.12}}}}
   .sg{{animation:spark 4.6s ease-in-out infinite}}
-  @keyframes spark{{0%,70%,100%{{opacity:.25}}82%{{opacity:1}}}}
+  @keyframes spark{{0%,70%,100%{{opacity:.3}}82%{{opacity:1}}}}
   .co{{opacity:0;animation:callout {SPIN_SECONDS}s linear infinite}}
   @keyframes callout{{0%,40%{{opacity:0}}45%,55%{{opacity:1}}60%,100%{{opacity:0}}}}
   .sx{{animation:stretch {half}s {SINE} infinite alternate}}
@@ -217,42 +202,35 @@ def brain_scan(cx: float, cy: float, scale: float) -> tuple[str, str]:
     return svg, css
 
 
-def banner_svg() -> str:
-    w, h = 1280, 360
-    horizon = 236
-    vx = 860
+def banner_svg(obj_path: pathlib.Path) -> str:
+    w, h = 1280, 380
+    cx, cy = 640, 190
+    horizon = 300
     grid = []
     for i in range(-18, 19):
-        x = vx + i * 120
-        grid.append(f'<line x1="{vx + i * 6}" y1="{horizon}" x2="{x}" y2="{h}"/>')
-    y = horizon + 4
-    step = 4
+        grid.append(f'<line x1="{cx + i * 6}" y1="{horizon}" x2="{cx + i * 120}" y2="{h}"/>')
+    y, step = horizon + 4, 4.0
     while y < h:
         grid.append(f'<line x1="0" y1="{y:.1f}" x2="{w}" y2="{y:.1f}"/>')
         step *= 1.32
         y += step
-    scan_svg, scan_css = brain_scan(1005, 178, 148)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="EXEPERT AI: a research lab for people and agents. An illustrative particle brain turns slowly inside a scanner frame, with callouts for its regions.">
+    every, drawn = load_brain(obj_path)
+    scan_svg, scan_css = brain_scan(cx, cy, 2.35, every, drawn)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="EXEPERT AI: the EXEPERT particle brain turns slowly inside a scanner frame, with callouts for each region as it comes round.">
 <defs>
-  <radialGradient id="glow" cx="78%" cy="48%" r="45%"><stop offset="0" stop-color="#0d2140" stop-opacity="0.9"/><stop offset="1" stop-color="{BG}" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow" cx="50%" cy="50%" r="42%"><stop offset="0" stop-color="#0d2140" stop-opacity="0.95"/><stop offset="1" stop-color="{BG}" stop-opacity="0"/></radialGradient>
   <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BG}" stop-opacity="1"/><stop offset="0.25" stop-color="{BG}" stop-opacity="0"/></linearGradient>
-  <linearGradient id="sweep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{LIME}" stop-opacity="0"/><stop offset="0.5" stop-color="{LIME}" stop-opacity="0.07"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></linearGradient>
+  <linearGradient id="sweep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{LIME}" stop-opacity="0"/><stop offset="0.5" stop-color="{LIME}" stop-opacity="0.06"/><stop offset="1" stop-color="{LIME}" stop-opacity="0"/></linearGradient>
   <linearGradient id="trail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{LIME}" stop-opacity="0"/><stop offset="1" stop-color="{LIME}" stop-opacity="0.12"/></linearGradient>
   <pattern id="scan" width="4" height="3" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#000" opacity="0.35"/></pattern>
   <clipPath id="frame"><rect width="{w}" height="{h}" rx="14"/></clipPath>
 </defs>
 <style>
-  .t{{font-family:{SANS};font-weight:800;letter-spacing:-1px}}
   .m{{font-family:{MONO}}}
   .s{{font-size:11px;fill:{DIM};letter-spacing:2px}}
-  .g line{{stroke:{LIME};stroke-opacity:.13;stroke-width:1}}
-  .ghost{{opacity:.55;animation:glitch 7s steps(1,end) infinite}}
-  .ghost.c{{animation-delay:-.15s}}
-  @keyframes glitch{{0%,90%,100%{{transform:translate(0,0)}}91%{{transform:translate(3px,-1px)}}93%{{transform:translate(-2px,1px)}}95%{{transform:translate(1px,0)}}}}
+  .g line{{stroke:{LIME};stroke-opacity:.12;stroke-width:1}}
   .sweep{{animation:sweep 6s linear infinite}}
   @keyframes sweep{{0%{{transform:translateY(-140px)}}100%{{transform:translateY({h + 40}px)}}}}
-  .cursor{{animation:blink 1.1s steps(1,end) infinite}}
-  @keyframes blink{{0%,60%{{opacity:1}}61%,100%{{opacity:.15}}}}
   {scan_css}
 </style>
 <g clip-path="url(#frame)">
@@ -260,16 +238,8 @@ def banner_svg() -> str:
   <rect width="{w}" height="{h}" fill="url(#glow)"/>
   <g class="g">{''.join(grid)}</g>
   <rect y="{horizon - 40}" width="{w}" height="60" fill="url(#fade)"/>
-  <line x1="0" y1="{horizon}" x2="{w}" y2="{horizon}" stroke="{LIME}" stroke-opacity=".35"/>
+  <line x1="0" y1="{horizon}" x2="{w}" y2="{horizon}" stroke="{LIME}" stroke-opacity=".3"/>
   {scan_svg}
-  <text x="64" y="86" class="m" font-size="14" fill="{LIME}" letter-spacing="3">EXEPERT.EXE // RESEARCH LAB</text>
-  <g>
-    <text x="64" y="168" class="t ghost" font-size="84" fill="{MAGENTA}">EXEPERT AI</text>
-    <text x="64" y="168" class="t ghost c" font-size="84" fill="{CYAN}">EXEPERT AI</text>
-    <text x="64" y="168" class="t" font-size="84" fill="#eef2f6">EXEPERT AI</text>
-  </g>
-  <text x="66" y="214" font-family="{SANS}" font-size="22" fill="{TEXT}">Human × agent interfaces, open-sourced.</text>
-  <text x="66" y="300" class="m" font-size="15" fill="{DIM}">$ <tspan fill="{TEXT}">cargo install exepert-lanes</tspan><tspan class="cursor" fill="{LIME}"> ▌</tspan></text>
   <rect class="sweep" width="{w}" height="120" fill="url(#sweep)"/>
   <rect width="{w}" height="{h}" fill="url(#scan)"/>
 </g>
@@ -532,7 +502,8 @@ def main() -> None:
         print(f"wrote {lanes_dir / 'banner.svg'} and {runner_dir / 'banner.svg'}")
         return
     capture = Image.open(sys.argv[1]).convert("RGB")
-    (HERE / "banner.svg").write_text(banner_svg(), encoding="utf-8")
+    brain_obj = pathlib.Path(sys.argv[2])
+    (HERE / "banner.svg").write_text(banner_svg(brain_obj), encoding="utf-8")
     (HERE / "crew.svg").write_text(crew_svg(), encoding="utf-8")
     hero = capture.crop((378, 22, 1303, 372))
     framed(hero, "EXEPERT.COM", 1200).save(HERE / "lab-home.png", optimize=True)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: human and agent interfaces, open-sourced. An illustrative particle brain turns slowly inside a scanner frame, with callouts for each region as it comes round.">
+  <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/banner.svg" width="100%" alt="EXEPERT AI: the EXEPERT particle brain turns slowly inside a scanner frame, with callouts for each region as it comes round.">
 </p>
 
 <p align="center">
@@ -61,3 +61,4 @@ brain respond to what you say.
 - Found a security problem? Report it privately, as [SECURITY.md](https://github.com/exepert-ai/.github/blob/main/SECURITY.md) explains, never in a public issue.
 
 <p align="center"><sub><code>EXEPERT.EXE // MIT-LICENSED // HELLO@EXEPERT.COM</code></sub></p>
+<p align="center"><sub>Banner brain: the point cloud from <a href="https://github.com/nxxcxx/Neural-Network">nxxcxx/Neural-Network</a> (MIT), as on exepert.com. <a href="https://github.com/exepert-ai/.github/blob/main/profile/assets/CREDITS.md">Credits</a>.</sub></p>

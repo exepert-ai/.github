@@ -9,11 +9,7 @@
   <a href="https://www.linkedin.com/company/exepert/"><img alt="LinkedIn: EXEPERT" src="https://img.shields.io/badge/LINKEDIN-EXEPERT-2de2e6?style=for-the-badge&labelColor=0b0c10"></a>
 </p>
 
-EXEPERT AI is an independent research lab working on human-computer interaction:
-helping people and agents work together, and understand and see the chain-of-thoughts using
-[EXEPERT](https://www.exepert.com/).
-
-### `// projects`
+<h3 align="center"><code>TOOLS</code></h3>
 
 <table>
   <tr>
@@ -34,17 +30,15 @@ helping people and agents work together, and understand and see the chain-of-tho
   </tr>
 </table>
 
-### `// the lab`
-
-The tools above come out of EXEPERT: a browser workspace where you chat with
-several models side by side, inspect timing and traces, and watch a simulated
-brain respond to what you say.
-
-### `// crew`
+<h3 align="center"><code>OUR PHILOSOPHY</code></h3>
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/vitruvian-xray.png" width="100%" alt="The Vitruvian Man as an X-ray: a realistic skeleton glowing inside a translucent blue body, in both of Leonardo's arm and leg positions, within the circle and square, with callouts for the head, navel, arm span and stance. Re-posed from brianj.seely's anatomy series (CC BY 4.0).">
 </p>
+
+> *"The best interface between a human and an AI is one that already exists inside us."*
+
+We draw from **neuromorphic computing** and the **anthropomorphization of artificial intelligence** to shape how people and agents work together. By studying the architecture of the human brain — its regions, its pathways, the psychology and neurochemistry behind how we perceive, decide and act — we design interfaces that feel intuitive rather than learned. When an AI workspace mirrors the patterns the brain already uses, the gap between intent and action closes, and human-agent collaboration becomes a natural extension of thought.
 
 ### `// jack in`
 
@@ -53,4 +47,3 @@ brain respond to what you say.
 - Found a security problem? Report it privately, as [SECURITY.md](https://github.com/exepert-ai/.github/blob/main/SECURITY.md) explains, never in a public issue.
 
 <p align="center"><sub><code>EXEPERT.EXE</code></sub></p>
-

@@ -9,24 +9,13 @@
 
 <h3 align="center"><code>TOOLS</code></h3>
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="https://github.com/exepert-ai/exepert-lanes"><img src="https://raw.githubusercontent.com/exepert-ai/exepert-lanes/main/docs/media/top.svg" width="100%" alt="exepert-lanes top: a live dashboard of coding-agent sessions"></a>
-      <h3><a href="https://github.com/exepert-ai/exepert-lanes">exepert-lanes</a></h3>
-      <p>See what your coding agents are doing, live. One read-only event stream from Claude Code, Codex and ILMUcode sessions, a terminal dashboard and usage stats. Rust.</p>
-      <p><code>cargo install exepert-lanes</code></p>
-      <a href="https://crates.io/crates/exepert-lanes"><img alt="crates.io" src="https://img.shields.io/crates/v/exepert-lanes?style=flat-square&labelColor=0b0c10&color=c8f000"></a>
-    </td>
-    <td width="50%" valign="top">
-      <a href="https://github.com/exepert-ai/exepert-runner"><img src="https://raw.githubusercontent.com/exepert-ai/.github/main/profile/assets/runner-card.svg" width="100%" alt="exepert-runner explained: a still frame of the Runner game. The agent acts (0 wait, 1 jump), a pickup is +1, a crash is -1 and ends the episode; it observes 12 floats, earns +0.01 a step, and the same seed and actions give the same state digest."></a>
-      <h3><a href="https://github.com/exepert-ai/exepert-runner">exepert-runner</a></h3>
-      <p>A deterministic Gymnasium environment for RL research: same seed, same actions, same state digests on every machine. Python, with the Node runner bundled.</p>
-      <p><code>pip install exepert-runner</code></p>
-      <a href="https://pypi.org/project/exepert-runner/"><img alt="PyPI" src="https://img.shields.io/pypi/v/exepert-runner?style=flat-square&labelColor=0b0c10&color=c8f000"></a>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://github.com/exepert-ai/exepert-vitals"><img src="https://raw.githubusercontent.com/exepert-ai/exepert-vitals/main/docs/media/window.png" width="80%" alt="exepert-vitals: a small Windows monitor showing CPU, memory, GPU and wake-ups for an app's whole process tree"></a>
+</p>
+
+<h3 align="center"><a href="https://github.com/exepert-ai/exepert-vitals">exepert-vitals</a></h3>
+
+<p align="center">A small Windows monitor for an app's whole process tree: CPU, memory, GPU, wake-ups.<br>Zig + dvui on Direct3D 11. Exports JSON for agents.</p>
 
 <h3 align="center"><code>OUR PHILOSOPHY</code></h3>
 

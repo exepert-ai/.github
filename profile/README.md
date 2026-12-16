@@ -5,8 +5,6 @@
 <p align="center">
   <a href="https://www.exepert.com/"><img alt="Website: exepert.com" src="https://img.shields.io/badge/WEBSITE-exepert.com-c8f000?style=for-the-badge&labelColor=0b0c10"></a>
   <a href="https://app.exepert.com/"><img alt="AI Lab: app.exepert.com" src="https://img.shields.io/badge/AI%20LAB-app.exepert.com-c8f000?style=for-the-badge&labelColor=0b0c10"></a>
-  <a href="https://x.com/exepert_ai"><img alt="X: @exepert_ai" src="https://img.shields.io/badge/X-@exepert__ai-2de2e6?style=for-the-badge&labelColor=0b0c10"></a>
-  <a href="https://www.linkedin.com/company/exepert/"><img alt="LinkedIn: EXEPERT" src="https://img.shields.io/badge/LINKEDIN-EXEPERT-2de2e6?style=for-the-badge&labelColor=0b0c10"></a>
 </p>
 
 <h3 align="center"><code>TOOLS</code></h3>
